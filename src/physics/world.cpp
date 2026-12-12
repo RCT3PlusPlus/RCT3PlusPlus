@@ -27,9 +27,6 @@ namespace rct3::physics
         /// How much less the points furthest from what a body touches are pushed out than the nearest, over the
         /// body's width. Chosen by eye: a box tips over its edge and a wreck rolls.
         constexpr f32 kTipping = 5;
-        /// A body is moved on at most this many steps at once; the rest of a longer time is let go. Chosen: half a
-        /// second, so a long pause in drawing does not stall the next frame.
-        constexpr i32 kMostSteps = 30;
 
         /// A triangle cut down by a body's faces gains a corner at most for each face.
         constexpr usize kMostCorners = 32;
@@ -218,6 +215,16 @@ namespace rct3::physics
         }
 
         // 2. Joints pull their points back to their lengths, a few times over, the lighter point the further.
+        // Neither they nor what follows may leave a body moving with more energy than it had: pulling a body dented
+        // by a landing back into shape would throw it off again. Bodies joined share theirs, as the joints pass it
+        // between them; else joints holding a body against the ground would shake it on for ever.
+        const auto joined_energy = [&] {
+            f32 sum = 0;
+            for (const Body* body : bodies)
+                sum += moving(body) * body->mass.value / static_cast<f32>(body->points.size());
+            return sum;
+        };
+        const f32 joined_before = joints.empty() ? 0 : joined_energy();
         for (i32 pass = 0; pass < kPasses && !joints.empty(); ++pass)
             for (const Joint& j : joints)
             {
@@ -229,8 +236,6 @@ namespace rct3::physics
             }
 
         // 3. Each body's links do the same, its points weighing alike, and it is pushed out of what it touches.
-        // Neither may leave it moving with more energy than it had: pulling a body dented by a landing back into
-        // shape would throw it off again.
         // shortcut: a body is tested where it ends each step, so a fast one can pass through something thinner than
         // a step's travel; upgrade with tests part way along its step if wrecks are seen through thin walls.
         for (Body* body : bodies)
@@ -254,14 +259,24 @@ namespace rct3::physics
             body->grace.value = std::max(body->grace.value - dt, 0.0f);
             body->touching = false;
             touch(body, *near);
-            if (const f32 energy_after = moving(body); energy_after > energy_before)
+            if (const f32 energy_after = moving(body); energy_after > energy_before && joints.empty())
             {
                 const f32 kept = std::sqrt(energy_before / energy_after);
                 for (Point& p : body->points)
                     p.was = p.at - (p.at - p.was) * kept;
             }
+        }
+        if (const f32 joined_after = joints.empty() ? 0 : joined_energy(); joined_after > joined_before)
+        {
+            const f32 kept = std::sqrt(joined_before / joined_after);
+            for (Body* body : bodies)
+                for (Point& p : body->points)
+                    p.was = p.at - (p.at - p.was) * kept;
+        }
 
-            // 4. Under water, it is slowed the more; once every point is slow, it has come to rest.
+        // 4. Under water, it is slowed the more; once every point is slow, it has come to rest.
+        for (Body* body : bodies)
+        {
             const glm::vec3 centre = middle(body);
             const std::optional<f32> surface = around->water ? around->water({ centre.x, centre.z }) : std::nullopt;
             body->wet = surface && centre.y < *surface;

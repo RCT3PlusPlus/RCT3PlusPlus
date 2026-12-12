@@ -3,9 +3,9 @@
 // Cheats set off by a guest's name: renaming a guest to a name the language files keep under one of
 // kNameCheatKeys sets that cheat off, whatever the case of its letters. Some act once on the spot (money, the
 // whole park cheering); others stay on in the park from then on, until it is loaded again, as they are not
-// saved; a few last a short while. The guest camera and the money are the scene's to do (they need the view and
-// the ledger); the rest act on the simulated park here. While the player has cheats off, a cheat's name is only a
-// name.
+// saved; a few last a short while. The guest camera, the racer and the money are the scene's to do (they need the
+// view, the player's keys and the ledger); the rest act on the simulated park here. While the player has cheats
+// off, a cheat's name is only a name.
 #pragma once
 
 #include "core/function_ref.hpp"
@@ -39,6 +39,7 @@ namespace rct3::simulation
         Nervous,        ///< Guests keep looking round behind them for a while
         Photos,         ///< Guests keep stopping to take photos for a while
         Stare,          ///< Guests on foot stand and stare at the player for a while
+        Racer,          ///< A little car drops in for the player to drive about the park
         Nothing,        ///< A name the game knows that changes nothing there either
         NotYet,         ///< A cheat whose system rct3++ does not have yet: the player is told so
     };
@@ -66,7 +67,7 @@ namespace rct3::simulation
         NameCheatKey { "CheatPeepName_AllGroupsIndividuals", NameCheat::Nothing },
         NameCheatKey { "CheatPeepName_CoasterHeights", NameCheat::AnyHeight },
         NameCheatKey { "CheatPeepName_Fawkes", NameCheat::NotYet },     ///< Unlocks the firework display designer
-        NameCheatKey { "CheatPeepName_Moss", NameCheat::NotYet },       ///< A buggy the player drives
+        NameCheatKey { "CheatPeepName_Moss", NameCheat::Racer },        ///< A little car the player drives
         NameCheatKey { "CheatPeepName_Lean", NameCheat::NotYet },       ///< Opens the flying camera editor
         NameCheatKey { "CheatPeepName_FunnyDarts", NameCheat::NotYet }, ///< Safari darts drawn as a dinosaur
     };

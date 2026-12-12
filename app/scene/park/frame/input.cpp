@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/types.hpp"
 #include "park/object/pick.hpp"
+#include "physics/ground.hpp"
+#include "physics/racer.hpp"
+#include "physics/world.hpp"
 #include "profiling/profiler.hpp"
 #include "save/model/rides.hpp"
 #include "save/model/world.hpp"
@@ -26,6 +29,7 @@
 #include "scene/track/building.hpp"
 #include "scene/track/trains.hpp"
 #include "scene/zoo_animals.hpp"
+#include "simulation/crash.hpp"
 #include "ui/screens/park_view/ride_camera.hpp"
 #include "ui/screens/park_view/tool_row.hpp"
 #include "ui/screens/tutorial/guide.hpp"
@@ -35,6 +39,7 @@
 #include <array>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace rct3::scene::park::frame
 {
@@ -240,6 +245,19 @@ namespace rct3::scene::park::frame
 
     void move_view(ParkScene* scene, const ParkInput* input, bool over, const config::game::GameOptions* options, units::Seconds elapsed)
     {
+        // The racer goes on over the park, driven by the move keys and Space while the view rides along with it.
+        if (scene->racer)
+        {
+            const bool driving = scene->riding_racer;
+            const physics::RacerControls controls {
+                .steer = driving ? (input->right_key ? 1.0f : 0.0f) - (input->left_key ? 1.0f : 0.0f) : 0,
+                .throttle = driving ? (input->up_key ? 1.0f : 0.0f) - (input->down_key ? 1.0f : 0.0f) : 0,
+                .righting = driving && input->righting_key,
+            };
+            const auto* wrecks_meet = scene->sim.registry.ctx().find<simulation::WreckSurroundings>();
+            const physics::Surroundings land { .ground = [scene](glm::vec3 low, glm::vec3 high, std::vector<physics::Triangle>* out) { physics::ground_triangles(&scene->grid, low, high, out); } };
+            profiling::section("Racer", [&] { physics::drive(&*scene->racer, controls, elapsed, wrecks_meet != nullptr ? &wrecks_meet->bodies : &land); });
+        }
         if (!scene->riding_along())
             profiling::section("Camera", [&] { move_camera(scene, input, over, options, elapsed); });
         scene->zooming = input->zoom_in_key == input->zoom_out_key ? 0 : (input->zoom_in_key ? 1 : -1);
@@ -256,6 +274,9 @@ namespace rct3::scene::park::frame
                 stop_riding(scene);
             else if (c == ui::PlayCommand::ToggleRideCamera && scene->shown && scene->shown->kind == rct3::park::AttractionRef::Kind::Ride)
                 ride_cam(scene, assets, scene->shown->ride());
+            // With no ride's window open, back to the racer, where there is one.
+            else if (c == ui::PlayCommand::ToggleRideCamera && scene->racer)
+                ride_racer(scene, assets, scene->racer_eye);
             else if (c == ui::PlayCommand::NextRideCamera)
                 ride_action(scene, assets, ui::screens::park_view::RideCameraAction::NextCamera);
             else if (c == ui::PlayCommand::PreviousRideCamera)

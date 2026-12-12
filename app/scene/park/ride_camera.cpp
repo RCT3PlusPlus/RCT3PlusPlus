@@ -110,6 +110,7 @@ namespace rct3::scene::park
             scene->riding.reset();
             scene->riding_person.reset();
             scene->riding_animal.reset();
+            scene->riding_racer = false;
             scene->riding_flat = { ride, at };
             scene->flat_eye = eye;
             const ui::StringTable& strings = *assets->strings;
@@ -137,6 +138,7 @@ namespace rct3::scene::park
             scene->riding_flat.reset();
             scene->riding_person.reset();
             scene->riding_animal.reset();
+            scene->riding_racer = false;
             scene->riding = car;
             scene->riding_eye = eye;
             // Named as the game names them: the ride, then the train and the car counting from 1.
@@ -190,6 +192,7 @@ namespace rct3::scene::park
         scene->riding.reset();
         scene->riding_flat.reset();
         scene->riding_animal.reset();
+        scene->riding_racer = false;
         scene->riding_person = person;
         scene->person_behind = behind;
         const ShownPerson& p = scene->shown_people[person];
@@ -215,6 +218,7 @@ namespace rct3::scene::park
         scene->riding.reset();
         scene->riding_flat.reset();
         scene->riding_person.reset();
+        scene->riding_racer = false;
         scene->riding_animal = animal;
         scene->animal_eye = eye;
         const ui::StringTable& strings = *assets->strings;
@@ -247,6 +251,31 @@ namespace rct3::scene::park
         }
     }
 
+    void ride_racer(ParkScene* scene, const ui::InterfaceAssets* assets, RacerEye eye)
+    {
+        if (!scene->racer)
+            return;
+        start_riding(scene, assets);
+        if (!scene->riding_racer || scene->racer_eye != eye)
+        {
+            scene->ride_turn = { };
+            scene->ride_pull = 0;
+        }
+        scene->riding.reset();
+        scene->riding_flat.reset();
+        scene->riding_person.reset();
+        scene->riding_animal.reset();
+        scene->riding_racer = true;
+        scene->racer_eye = eye;
+        const ui::StringTable& strings = *assets->strings;
+        constexpr std::array<std::string_view, kRacerEyes> kNames { "Rct3pp_Racer_Chase", "Rct3pp_Racer_ChaseHigh", "Rct3pp_Racer_ChaseFar", "Rct3pp_Racer_Seat" };
+        if (auto panel = scene->desktop->root().find_as<ui::screens::park_view::RideCameraPanel>(kRideCameraName))
+        {
+            panel->show(std::u16string(strings.get("CheatPeepName_Moss")) + u"  " + std::u16string(strings.get(kNames[std::to_underlying(eye)])), { .cameras = true }, { });
+            panel->button(ui::screens::park_view::RideCameraAction::Leave).tooltip = strings.get("Rct3pp_Racer_Leave");
+        }
+    }
+
     void ride_cam(ParkScene* scene, const ui::InterfaceAssets* assets, save::model::RideIndex ride)
     {
         if (flat_view(scene, ride, FlatEye::Seat, 0) || flat_view(scene, ride, FlatEye::Fixed, 0))
@@ -275,6 +304,13 @@ namespace rct3::scene::park
         }
         const bool next = action == NextCamera || action == NextTrain;
         const auto step = [&](usize at, usize count) { return (at + (next ? 1 : count - 1)) % count; };
+        // With the racer, the cameras go round its views.
+        if (scene->riding_racer)
+        {
+            if (action == PreviousCamera || action == NextCamera)
+                ride_racer(scene, assets, static_cast<RacerEye>(step(std::to_underlying(scene->racer_eye), kRacerEyes)));
+            return;
+        }
         // In the DartCam, the trains are the other loose animals.
         if (scene->riding_animal && scene->animal_eye == AnimalEye::DartCam)
         {
@@ -371,6 +407,7 @@ namespace rct3::scene::park
         scene->riding_flat.reset();
         scene->riding_person.reset();
         scene->riding_animal.reset();
+        scene->riding_racer = false;
         scene->seat.reset();
     }
 

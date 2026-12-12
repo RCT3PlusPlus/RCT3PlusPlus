@@ -929,10 +929,13 @@ namespace rct3::park::object
     std::optional<ObjectModel> ModelLoader::load_shape(std::string_view shape, std::string_view overlay)
     {
         ModelLevel level;
-        if (!add_static(&level, shape, index_.overlay(overlay).value_or(std::string(overlay))))
+        const ovl::StaticShape* found = add_static(&level, shape, index_.overlay(overlay).value_or(std::string(overlay)));
+        if (found == nullptr)
             return std::nullopt;
         ObjectModel model;
         model.levels.push_back(std::move(level));
+        for (const ovl::ShapeEffect& e : found->effects)
+            model.marks.emplace_back(e.name, column_matrix(&e.transform));
         return model;
     }
 

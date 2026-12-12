@@ -42,6 +42,7 @@
 #include "park/track/rules.hpp"
 #include "park/water/jet.hpp"
 #include "park/weather_look.hpp"
+#include "physics/racer.hpp"
 #include "random/generator.hpp"
 #include "render/device.hpp"
 #include "save/model/park.hpp"
@@ -148,6 +149,26 @@ namespace rct3::scene::park
         DartCam, ///< From a helicopter circling an escaped animal, aiming tranquiliser darts at it
     };
 
+    /// How the view rides along with the racer, in the order the camera buttons go round them.
+    enum class RacerEye : u8
+    {
+        Chase,     ///< From behind and a little over it, turning as it turns
+        ChaseHigh, ///< From behind and higher, looking down on it
+        ChaseFar,  ///< From farther behind and higher still
+        Seat,      ///< From its driver's seat
+    };
+    inline constexpr usize kRacerEyes = 4;
+
+    /// The racer's models and its shape from them.
+    struct RacerLooks
+    {
+        rct3::park::object::ObjectModel hull;
+        rct3::park::object::ObjectModel wheel;
+        physics::RacerShape shape;
+        /// How each wheel's model is turned to sit in the hull's, in RacerShape's order: by the hull's point for it.
+        std::array<glm::mat4, 4> wheel_turns { };
+    };
+
     /// The DartCam's sights, chosen to match the original's feel: how far across the view takes in at their widest
     /// and narrowest, how long they take to narrow fully while held, and the farthest the pointer aims them off the
     /// animal, either way.
@@ -187,6 +208,7 @@ namespace rct3::scene::park
         bool turn_right_key = false;
         bool tilt_up_key = false;
         bool tilt_down_key = false;
+        bool righting_key = false;             ///< Space: a racer turned over rolls back onto its wheels while it is held
         bool in_window = false;                ///< The pointer is over the focused window, so it may push at its edges
         std::vector<ui::PlayCommand> commands; ///< The game's commands bound to the keys pressed
     };
@@ -700,6 +722,12 @@ namespace rct3::scene::park
         /// The zoo animal AnimalCam goes with, out of its crate; never with the other kinds of riding along.
         std::optional<entt::entity> riding_animal;
         AnimalEye animal_eye = AnimalEye::Follow;
+        /// The racer a guest's name cheat dropped in for the player to drive, till the next one or the park is left.
+        /// shortcut: not saved, runs into nobody and has no sound or lights; upgrade if players keep driving it.
+        std::optional<physics::Racer> racer;
+        bool riding_racer = false; ///< The view rides along with `racer`; never with the other kinds of riding along
+        RacerEye racer_eye = RacerEye::Chase;
+        units::Radians racer_heading { };     ///< The way the chase views look, following the racer's
         std::optional<glm::vec3> animal_spot; ///< Where the static AnimalCam stands, once placed
         units::Radians dartcam_round { };     ///< How far the DartCam's helicopter has gone round its animal
         f32 dartcam_zoom = 0;                 ///< The DartCam's sights, 0 at their widest to 1 at their narrowest
@@ -826,6 +854,7 @@ namespace rct3::scene::park
         std::map<std::string, rct3::park::object::ObjectModel, std::less<>> toy_looks;
         /// The ring lazy river riders float in, about its middle; missing when its car is.
         std::optional<rct3::park::object::ObjectModel> swim_ring;
+        std::optional<RacerLooks> racer_looks; ///< Missing when its models or their wheel points are
         /// What guests carry from stalls, by its carried item's symbol (as `Burger:cid`).
         std::map<std::string, CarriedLook, std::less<>> carried_looks;
         std::vector<ShownPerson> shown_people;
@@ -907,10 +936,10 @@ namespace rct3::scene::park
         std::set<std::tuple<entt::entity, usize, usize>> wrecks_splashed; ///< Likewise, wrecks shown coming down in water
         /// The attraction whose construction tab was pressed, for the construction window to take; the panel only asks.
         std::optional<rct3::park::AttractionRef> construct_requested;
-        /// Whether the view rides along in a car, on a flat ride, with a person or with an animal.
+        /// Whether the view rides along in a car, on a flat ride, with a person, an animal or the racer.
         [[nodiscard]] bool riding_along() const
         {
-            return riding || riding_flat || riding_person || riding_animal;
+            return riding || riding_flat || riding_person || riding_animal || riding_racer;
         }
         std::optional<save::model::RideIndex> doors_requested;                           ///< A tracked ride whose circuit closed, to place its doors next
         std::optional<rct3::park::AttractionRef> info_requested;                         ///< Asked by a script or a finished building, opened as a click on it does

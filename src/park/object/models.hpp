@@ -281,6 +281,8 @@ namespace rct3::park::object
         std::optional<AimBones> aim_bones;
         /// Of a jumping fountain: its nozzles, points named kNozzle and more, model space.
         std::vector<glm::vec3> nozzles;
+        /// Of a shape loaded on its own (ModelLoader::load_shape): its named points, model space, as it names them.
+        std::vector<std::pair<std::string, glm::mat4>> marks;
         /// Of a flat ride, its own fixed cameras, bones named "camera" and a number: model space, by number,
         /// looking along +Z with +Y up, and the rig's bone each is, when it has one. Of a photo section of track,
         /// the points so named beside it that photograph its riders.

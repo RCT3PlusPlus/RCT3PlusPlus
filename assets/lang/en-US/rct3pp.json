@@ -211,6 +211,13 @@
             "AnyHeight": "Cheat on: track may be built at any height",
             "NotYet": "This cheat is not in rct3++ yet"
         },
+        "Racer": {
+            "Chase": "Chase camera",
+            "ChaseHigh": "High chase camera",
+            "ChaseFar": "Far chase camera",
+            "Seat": "Driver's seat",
+            "Leave": "Get out: the car stays where it is, and the ride camera key gets back in"
+        },
         "Debug": {
             "UnlockDesigns": "Unlock saved designs",
             "UnlockDesignsHelp": "Every design the game ships builds in this park, whatever scenarios the careers have completed",
