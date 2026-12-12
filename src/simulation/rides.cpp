@@ -4,6 +4,7 @@
 #include "core/types.hpp"
 #include "math/portable.hpp"
 #include "physics/body.hpp"
+#include "physics/world.hpp"
 #include "profiling/profiler.hpp"
 #include "simulation/animals.hpp"
 #include "simulation/coaster.hpp"
@@ -471,7 +472,7 @@ namespace rct3::simulation
                         const auto* pool = door ? r.try_get<SwimPool>(r.get<PoolDoor>(*door).pool) : nullptr;
                         if (pool == nullptr || pool->water.empty() || !node)
                         {
-                            throw_person(&r, guest, at, velocity, node);
+                            throw_person(world, guest, at, velocity, node);
                             // Thrown onto hard ground, not into water: a dangerous happening, the slide is shut as
                             // dangerous, and the park's inspector, if it has one, says so.
                             if (pool != nullptr && !pool->water.empty())
@@ -578,17 +579,36 @@ namespace rct3::simulation
                                     struck.push_back(g);
                             for (const entt::entity g : struck)
                             {
-                                throw_person(&r, g, r.get<Pose>(g).position, wreck.velocity, r.get<Stride>(g).to);
+                                throw_person(world, g, r.get<Pose>(g).position, wreck.velocity, r.get<Stride>(g).to);
                                 think(&r, g, ThoughtKind::BeenInjured, e, now);
                             }
                         }
                         if (event == WreckEvent::BlewUp && !wreck.ghost)
                         {
                             // Thrown outwards and up, they land knocked over and walk back to the path they were on.
+                            const units::Distance reach { crashes.blast.value * (world->cheats.big_blasts ? kBlastReach : 1.0f) };
                             std::vector<entt::entity> blown;
                             for (const auto [g, pose, errand, visitor] : r.view<const Pose, const Errand, const Visitor>().each())
-                                if (errand.kind != ErrandKind::Riding && errand.kind != ErrandKind::Queueing && glm::distance(pose.position, wreck.at) < crashes.blast.value * (world->cheats.big_blasts ? kBlastReach : 1.0f))
+                                if (errand.kind != ErrandKind::Riding && errand.kind != ErrandKind::Queueing && glm::distance(pose.position, wreck.at) < reach.value)
                                     blown.push_back(g);
+                            // A tumbling wreck's blast knocks them over where they stand, then throws their bodies,
+                            // and those already tumbling, out from under it.
+                            if (wreck.body)
+                            {
+                                /// Chosen by eye: the blast's middle under the wreck's, so it throws those beside it up.
+                                constexpr units::Distance kBlastBelow { 1 };
+                                for (const entt::entity g : blown)
+                                {
+                                    throw_person(world, g, r.get<Pose>(g).position, { }, r.get<Stride>(g).to);
+                                    think(&r, g, ThoughtKind::BeenInjured, e, now);
+                                }
+                                std::vector<physics::Body*> bodies;
+                                for (const auto [g, drop] : r.view<Dropped>().each())
+                                    if (drop.tumble)
+                                        bodies.push_back(&*drop.tumble);
+                                physics::blast(bodies, wreck.at - glm::vec3(0, kBlastBelow.value, 0), reach, units::Impulse { crashes.blast_push.value * (world->cheats.big_blasts ? kBlastPush : 1.0f) });
+                                continue;
+                            }
                             auto& dice = r.get<Dice>(e).state;
                             for (const entt::entity g : blown)
                             {
@@ -597,7 +617,7 @@ namespace rct3::simulation
                                 away = glm::length(away) > 0.01f ? glm::normalize(away) : glm::vec2(1, 0);
                                 const f32 push = static_cast<f32>(random::between(&dice, 0.5, 1.0)) * (world->cheats.big_blasts ? kBlastPush : 1.0f);
                                 const glm::vec3 velocity(away.x * crashes.blown.value * push, crashes.lofted.value * push, away.y * crashes.blown.value * push);
-                                throw_person(&r, g, at, velocity, r.get<Stride>(g).to);
+                                throw_person(world, g, at, velocity, r.get<Stride>(g).to);
                                 think(&r, g, ThoughtKind::BeenInjured, e, now);
                             }
                         }
@@ -882,7 +902,7 @@ namespace rct3::simulation
                             const Wreck& car = thrown[std::min(seat / seats, cars - 1)];
                             glm::vec3 velocity = car.velocity + glm::vec3(spread(), spread(), spread()) * crashes.scatter.value;
                             velocity.y = std::max(velocity.y, 0.0f);
-                            throw_person(&r, guest, car.at, velocity, r.get<Stride>(guest).to);
+                            throw_person(world, guest, car.at, velocity, r.get<Stride>(guest).to);
                             think(&r, guest, ThoughtKind::BeenInjured, e, now);
                             ++wrecks->injured;
                         }

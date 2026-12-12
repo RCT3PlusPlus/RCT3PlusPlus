@@ -542,10 +542,15 @@ namespace rct3::simulation::tuning
         units::Distance blast { 6 };       ///< Guests on foot this near a wreck blowing up are knocked over
         units::Distance seen { 40 };       ///< Guests this near a crash think it a disaster
         units::Seconds knocked { 5 };      ///< A guest knocked over lies for, then gets up
+        units::Seconds falling { 1.5f };   ///< The first of that they take falling down, which one a tumble threw down skips
         units::Pace scatter { 2.5f };      ///< Thrown riders fly at most this much faster or slower than their car, each way
         units::Pace blown { 6 };           ///< A blast throws those on foot beside it outwards at most this fast
         units::Pace lofted { 5 };          ///< And up at most this fast
         units::TurnRate tumble { 4 };      ///< A wreck tumbles at most this fast
+        /// With tumbling crashes on, a blast gives a body at its middle this push, less the farther out: a child
+        /// flies off faster than a grown-up. Chosen by eye: a grown-up beside it is thrown about as far as the
+        /// simple blast throws them.
+        units::Impulse blast_push { 500 };
     };
 
     /// People the player picks up and lets go of.

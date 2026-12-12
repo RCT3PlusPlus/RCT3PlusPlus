@@ -271,6 +271,15 @@ namespace rct3::physics
         }
     }
 
+    TriangleSource level_ground(f32 height)
+    {
+        return [height](glm::vec3 low, glm::vec3 high, std::vector<Triangle>* out) {
+            const glm::vec3 a { low.x - 1, height, low.z - 1 }, b { high.x + 1, height, low.z - 1 }, c { low.x - 1, height, high.z + 1 }, d { high.x + 1, height, high.z + 1 };
+            out->push_back({ .a = a, .b = b, .c = c });
+            out->push_back({ .a = d, .b = c, .c = b });
+        };
+    }
+
     void advance(Body* body, units::Seconds seconds, const Surroundings* around)
     {
         body->before = frame_of(body);

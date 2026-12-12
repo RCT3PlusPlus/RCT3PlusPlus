@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <vector>
 
 namespace rct3::simulation
 {
@@ -41,11 +40,7 @@ namespace rct3::simulation
             physics::Body& body = *w->body;
             physics::Surroundings meets = around->bodies;
             if (!meets.ground)
-                meets.ground = [](glm::vec3 low, glm::vec3 high, std::vector<physics::Triangle>* out) {
-                    const glm::vec3 a { low.x - 1, 0, low.z - 1 }, b { high.x + 1, 0, low.z - 1 }, c { low.x - 1, 0, high.z + 1 }, d { high.x + 1, 0, high.z + 1 };
-                    out->push_back({ .a = a, .b = b, .c = c });
-                    out->push_back({ .a = d, .b = c, .c = b });
-                };
+                meets.ground = physics::level_ground(0);
             const bool dry = !body.wet;
             physics::advance(&body, { seconds }, &meets);
             w->flying.value += seconds;
