@@ -74,8 +74,10 @@ namespace rct3::physics
         units::Seconds still { };        ///< Since its points were last faster than kStill
         units::Seconds owed { };         ///< Of the time it was last moved on, what was too short for a step
         bool touching = false;           ///< Against something at the end of its last step
-        bool wet = false;                ///< Its middle under water at the end of its last step
-        Frame before { };                ///< As it was before it was last moved on (world.hpp's advance), to draw it between
+        /// The fastest it has come into what it touched, straight at it, since its owner last set this back to 0
+        units::Pace hit { };
+        bool wet = false; ///< Its middle under water at the end of its last step
+        Frame before { }; ///< As it was before it was last moved on (world.hpp's advance), to draw it between
     };
 
     /// A box at rest, centred on `at` and turned by `turn`, half `half` in size along its own axes.

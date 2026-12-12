@@ -47,6 +47,7 @@ namespace rct3::config::game
         ShuffleBackgroundMusic, ///< The park's music when zoomed out is picked at random
         MenuTrack,              ///< Where the menu music's cycle stands; not in the dialog (menu_music.hpp)
         DisableWeather,         ///< The park's weather stays as it is
+        TumblingCrashes,        ///< A crashed train's cars tumble, roll and come to rest; off, they fly simple arcs
         OriginalFinances,       ///< The finances window keeps the original's two tabs, not our longer ledger and the rest
         Cheats,                 ///< Cheats may be used: guests' cheat names, the developer windows' park editors, a cheats menu
 

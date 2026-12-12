@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace rct3::simulation
 {
@@ -21,11 +22,53 @@ namespace rct3::simulation
         constexpr i32 kLandings = 2;                ///< It blows up the time it comes down this often
         constexpr units::Seconds kFlightMost { 7 }; ///< It flies at most before it blows up in the air
         constexpr units::Seconds kBurnsFor { 6 };   ///< It burns where it lies before it is gone
+
+        // As a body:
+        /// It comes into the ground this fast or faster to be heard landing. Chosen by ear: as fast as a drop of half
+        /// a metre, so a car rolling over is heard at each turn but not as it rocks.
+        constexpr units::Pace kThud { 3 };
+        /// It blows up once it has lain still this long. Chosen by eye: long enough to be seen come to rest.
+        constexpr units::Seconds kSettles { 1 };
+        /// Or once it has tumbled this long, still or not. Chosen by eye: a car rolls down a long hillside in less.
+        constexpr units::Seconds kTumblesMost { 10 };
     } // namespace
 
     WreckEvent fly(Wreck* w, f32 seconds, const WreckSurroundings* around)
     {
         WreckEvent event = WreckEvent::None;
+        if (w->body && w->state == WreckState::Flying)
+        {
+            physics::Body& body = *w->body;
+            physics::Surroundings meets = around->bodies;
+            if (!meets.ground)
+                meets.ground = [](glm::vec3 low, glm::vec3 high, std::vector<physics::Triangle>* out) {
+                    const glm::vec3 a { low.x - 1, 0, low.z - 1 }, b { high.x + 1, 0, low.z - 1 }, c { low.x - 1, 0, high.z + 1 }, d { high.x + 1, 0, high.z + 1 };
+                    out->push_back({ .a = a, .b = b, .c = c });
+                    out->push_back({ .a = d, .b = c, .c = b });
+                };
+            const bool dry = !body.wet;
+            physics::advance(&body, { seconds }, &meets);
+            w->flying.value += seconds;
+            const physics::Frame now = physics::frame_of(&body);
+            w->at = now.at;
+            w->velocity = physics::velocity_of(&body);
+            w->turned = now.turn * glm::conjugate(w->start.turn);
+            if (body.hit >= kThud)
+            {
+                ++w->landings;
+                body.hit = { };
+                event = WreckEvent::Bounced;
+            }
+            if (dry && body.wet && !w->splash && meets.water)
+                w->splash = glm::vec3 { w->at.x, meets.water({ w->at.x, w->at.z }).value_or(w->at.y), w->at.z };
+            if (body.still >= kSettles || w->flying >= kTumblesMost)
+            {
+                w->state = WreckState::Burning;
+                body.before = now; // It lies where it is drawn from now on
+                event = WreckEvent::BlewUp;
+            }
+            return event;
+        }
         const i32 steps = static_cast<i32>(std::ceil(seconds / kStep.value));
         for (i32 step = 0; step < steps && w->state != WreckState::Gone; ++step)
         {
@@ -65,6 +108,16 @@ namespace rct3::simulation
             }
         }
         return event;
+    }
+
+    glm::mat4 wrecked(const Wreck* w, const glm::mat4* place, f32 share)
+    {
+        if (w->state == WreckState::Gone)
+            return glm::mat4(0.0f);
+        if (w->body)
+            return physics::drawn(&*w->body, share) * glm::mat4_cast(glm::conjugate(w->start.turn)) * glm::translate(glm::mat4(1.0f), -w->start.at) * *place;
+        const glm::vec3 left((*place)[3]);
+        return glm::translate(glm::mat4(1.0f), left + w->at - w->from) * glm::mat4_cast(w->turned) * glm::translate(glm::mat4(1.0f), -left) * *place;
     }
 
     glm::vec2 slope(const std::function<f32(glm::vec2)>& ground, glm::vec2 at)

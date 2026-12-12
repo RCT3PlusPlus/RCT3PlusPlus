@@ -10,6 +10,8 @@
 #include "park/build_arrows.hpp"
 #include "park/track/edit.hpp"
 #include "park/track/ground.hpp"
+#include "physics/ground.hpp"
+#include "physics/world.hpp"
 #include "scene/ghosts.hpp"
 #include "scene/park/attraction_state.hpp"
 #include "scene/park/footpaths.hpp"
@@ -1264,11 +1266,15 @@ namespace rct3::scene::track
             if (t.train.flight && !simulation::fly(&*t.train.flight, elapsed.value))
                 t.train.flight.reset();
             if (t.train.crashed && t.wrecks.empty())
-                t.wrecks = simulation::thrown_cars(&t.train, &t.dice);
+                t.wrecks = simulation::thrown_cars(&t.train, &t.dice, scene->sim.tumbling);
             // shortcut: wrecks fly through what stands in the park until the park has run, upgrade if a test with
             // the park paused should hit scenery too.
             const auto* standing = scene->sim.registry.ctx().find<simulation::WreckSurroundings>();
-            const simulation::WreckSurroundings around = standing != nullptr ? *standing : simulation::WreckSurroundings { .ground = [scene](glm::vec2 p) { return scene->grid.height_at(p.x, p.y).value_or(0.0f); } };
+            const simulation::WreckSurroundings around = standing != nullptr ? *standing
+                                                                             : simulation::WreckSurroundings {
+                                                                                   .ground = [scene](glm::vec2 p) { return scene->grid.height_at(p.x, p.y).value_or(0.0f); },
+                                                                                   .bodies = { .ground = [scene](glm::vec3 low, glm::vec3 high, std::vector<physics::Triangle>* out) { physics::ground_triangles(&scene->grid, low, high, out); } },
+                                                                               };
             for (simulation::Wreck& wreck : t.wrecks)
                 if (simulation::fly(&wreck, elapsed.value, &around) == simulation::WreckEvent::BlewUp)
                     for (const std::string_view effect : { "CoasterExplosion", "CoasterSmoke" })
@@ -1296,11 +1302,9 @@ namespace rct3::scene::track
                 if (t.train.splashed)
                     place = t.train.flight ? simulation::flown(&*t.train.flight, &place) : glm::mat4(0.0f); // Off a pool slide's end, flying on and afloat till gone
                 // Crashed, each car flies and tumbles as its wreck does, and is gone with it.
+                // Moved on each frame, it is drawn where it is.
                 if (const simulation::Wreck* wreck = t.train.crashed && i < t.wrecks.size() ? &t.wrecks[i] : nullptr)
-                {
-                    const glm::vec3 left(place[3]);
-                    place = wreck->state == simulation::WreckState::Gone ? glm::mat4(0.0f) : glm::translate(glm::mat4(1.0f), left + wreck->at - wreck->from) * glm::mat4_cast(wreck->turned) * glm::translate(glm::mat4(1.0f), -left) * place;
-                }
+                    place = simulation::wrecked(wreck, &place, 1);
                 places.push_back(place);
             }
             // shortcut: the joints of cars on arms and cars' moving parts ride at rest with their car, upgrade if a

@@ -220,6 +220,7 @@ namespace rct3::ui::screens::options
         rows.choice(O::TemperatureUnits, str(strings, "GameOptionsDialog_Temperature"), items(strings, { "GameOptionsDialog_Celcius", "GameOptionsDialog_Fahrenheit" }));
         rows.level(O::Brightness, str(strings, "GameOptionsDialog_Brightness"));
         rows.tick(O::DisableWeather, str(strings, "Rct3pp_DisableWeather"), str(strings, "Rct3pp_DisableWeatherHelp"));
+        rows.tick(O::TumblingCrashes, str(strings, "Rct3pp_TumblingCrashes"), str(strings, "Rct3pp_TumblingCrashesHelp"));
         rows.tick(O::OriginalFinances, str(strings, "Rct3pp_OriginalFinances"), str(strings, "Rct3pp_OriginalFinancesHelp"));
         rows.tick(O::Cheats, str(strings, "Rct3pp_Cheats"), str(strings, "Rct3pp_CheatsHelp"));
         rows.section();

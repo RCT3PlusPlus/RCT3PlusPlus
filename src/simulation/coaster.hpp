@@ -231,7 +231,10 @@ namespace rct3::simulation
         /// beyond holds another.
         bool blocks = false;
         f32 train_length = 10;
-        i32 cars = 1;  ///< In the train, each as long as the others
+        i32 cars = 1; ///< In the train, each as long as the others
+        /// The bounds of a car's shape in its own space, facing +z and up +y from where it sits on the track: lowest
+        /// corner, then highest. None when not known.
+        std::optional<std::array<glm::vec3, 2>> car_bounds { };
         f32 start = 0; ///< Where the train's front waits to set off, at the station's end
         /// On a circuit with more than one station, how far on from `start` the train stops at each of the others,
         /// nearest first; it waits at each and goes on round
@@ -350,8 +353,9 @@ namespace rct3::simulation
     [[nodiscard]] glm::vec3 track_way(const Coaster* coaster, f32 d);
 
     /// The wrecks of `coaster`'s crashed train, a car each from the front back, thrown on from where each left the
-    /// track at the train's speed, tumbling as `dice` has them.
-    [[nodiscard]] std::vector<Wreck> thrown_cars(const Coaster* coaster, random::RandomState* dice);
+    /// track at the train's speed. As bodies when `tumbling`, turning as the track turned them and a little off as
+    /// `dice` has them; otherwise on simple arcs, tumbling as `dice` has them.
+    [[nodiscard]] std::vector<Wreck> thrown_cars(const Coaster* coaster, random::RandomState* dice, bool tumbling);
 
     /// Moves `coaster`'s running train on by `seconds`, but no further than `room` (the clear track ahead of it,
     /// up to the train in front), where it stops and waits; whether it has come round to its start (on a shuttle,

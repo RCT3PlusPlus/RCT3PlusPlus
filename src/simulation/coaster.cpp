@@ -3,6 +3,7 @@
 
 #include "core/types.hpp"
 #include "math/portable.hpp"
+#include "physics/body.hpp"
 #include "simulation/tuning.hpp"
 #include "units/units.hpp"
 
@@ -234,8 +235,29 @@ namespace rct3::simulation
         return t;
     }
 
-    std::vector<Wreck> thrown_cars(const Coaster* c, random::RandomState* dice)
+    std::vector<Wreck> thrown_cars(const Coaster* c, random::RandomState* dice, bool tumbling)
     {
+        /// A car's body is this much of its shape's size. Chosen by eye: a car's corners are rounded and its seats
+        /// open, so it lies a little sunk in the ground rather than propped up on the corners of its bounds.
+        constexpr f32 kBodyShare = 0.75f;
+        /// Where a car's shape is not known, it is taken this wide and tall. Chosen by eye: a coaster car's size.
+        constexpr glm::vec2 kCarSize { 1.6f, 1.4f };
+        /// Every car weighs this. Chosen: about a coaster car with its riders; only how far a blast pushes it hangs
+        /// on it.
+        constexpr units::Mass kCarWeight { 1000 };
+        /// Its grip on what it lands on. Chosen by eye: about steel's rub on earth, so a wreck slides a few car
+        /// lengths, not across the park.
+        constexpr f32 kCarGrip = 0.5f;
+        constexpr units::PerSecond kCarDrag { 0.06f };    ///< Chosen by eye: a heavy car slowed little by the air
+        constexpr units::PerSecond kWaterDrag { 3 };      ///< Chosen by eye: water stops it within a car's length
+        constexpr units::Pace kJitter { 0.25f };          ///< Chosen by eye: each car leaves a little off the others' way
+        constexpr units::Distance kTurnMeasured { 0.5f }; ///< Chosen: how far along the track its turning is measured
+        /// Chosen by eye: a car this far from where it left the track is clear of it, its station and its supports.
+        /// Till then it passes through what stands in the park.
+        constexpr units::Distance kClear { 4 };
+        /// Chosen: added to its speed when that time is reckoned, so a car crawling off the track's end is not let
+        /// through for ever.
+        constexpr units::Pace kClearSlowest { 0.5f };
         const auto spread = [&] { return static_cast<f32>(random::between(dice, -1.0, 1.0)); };
         const usize cars = static_cast<usize>(std::max(c->cars, 1));
         const f32 car = c->train_length / static_cast<f32>(cars);
@@ -243,9 +265,34 @@ namespace rct3::simulation
         for (usize k = 0; k < cars; ++k)
         {
             const f32 d = c->at - (static_cast<f32>(k) + 0.5f) * car;
-            const glm::vec3 spin = glm::vec3(spread(), spread(), spread()) * kTuning.crashes.tumble.value;
             const glm::vec3 from = track_point(c, d);
-            thrown.push_back({ .at = from, .from = from, .velocity = track_way(c, d) * c->speed, .spin = spin, .ghost = c->ghost });
+            if (!tumbling)
+            {
+                const glm::vec3 spin = glm::vec3(spread(), spread(), spread()) * kTuning.crashes.tumble.value;
+                thrown.push_back({ .at = from, .from = from, .velocity = track_way(c, d) * c->speed, .spin = spin, .ghost = c->ghost });
+                continue;
+            }
+            // How the car sits on the track here and a little on, from which it keeps turning as the track turned it.
+            const auto sitting = [c](f32 along) {
+                const glm::vec3 way = track_way(c, along);
+                const glm::vec3 across = glm::cross(track_up(c, along), way);
+                const glm::vec3 side = glm::length(across) > 0.001f ? glm::normalize(across) : glm::vec3(1, 0, 0);
+                return glm::quat_cast(glm::mat3(side, glm::cross(way, side), way));
+            };
+            const glm::quat turn = sitting(d);
+            const glm::quat on = sitting(d + kTurnMeasured.value) * glm::conjugate(turn);
+            // Twice the turn's vector part is its axis times its angle, near enough for the little turn over that stretch.
+            const glm::vec3 spin = glm::vec3(on.x, on.y, on.z) * ((on.w < 0 ? -2.0f : 2.0f) * c->speed / kTurnMeasured.value);
+            const auto [low, high] = c->car_bounds.value_or(std::array { glm::vec3(-kCarSize.x / 2, 0, -car / 2), glm::vec3(kCarSize.x / 2, kCarSize.y, car / 2) });
+            physics::Body body = physics::box(from + turn * glm::vec3(0, (low.y + high.y) / 2, 0), turn, (high - low) * (kBodyShare / 2), kCarWeight);
+            body.grip = kCarGrip;
+            body.drag = kCarDrag;
+            body.water_drag = kWaterDrag;
+            body.grace = { kClear.value / (std::abs(c->speed) + kClearSlowest.value) };
+            const glm::vec3 velocity = track_way(c, d) * c->speed + glm::vec3(spread(), spread(), spread()) * kJitter.value;
+            physics::set_moving(&body, velocity, spin);
+            const physics::Frame start = physics::frame_of(&body);
+            thrown.push_back({ .at = start.at, .from = from, .velocity = velocity, .spin = spin, .ghost = c->ghost, .body = std::move(body), .start = start });
         }
         return thrown;
     }

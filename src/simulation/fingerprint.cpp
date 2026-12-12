@@ -2,15 +2,18 @@
 #include "simulation/fingerprint.hpp"
 
 #include "core/hash.hpp"
+#include "physics/body.hpp"
 #include "simulation/coaster.hpp"
 #include "simulation/component_tags.hpp"
 #include "simulation/components.hpp"
+#include "simulation/crash.hpp"
 #include "simulation/guests.hpp"
 #include "simulation/rides.hpp"
 
 #include <bit>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace rct3::simulation
 {
@@ -54,6 +57,12 @@ namespace rct3::simulation
         for (const auto [e, trains] : r.view<const Trains>().each())
             for (const Coaster& t : trains.trains)
                 mix_f(t.travelled), mix_f(t.speed);
+        for (const auto [e, wrecks] : r.view<const Wrecks>().each())
+            for (const std::vector<Wreck>& cars : wrecks.trains)
+                for (const Wreck& w : cars)
+                    if (w.body)
+                        for (const physics::Point& p : w.body->points)
+                            mix_v(p.at), mix_v(p.was);
         return h;
     }
 
