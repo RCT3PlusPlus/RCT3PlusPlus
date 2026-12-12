@@ -167,6 +167,13 @@ namespace rct3::units
         f32 value = 0;
     };
 
+    /// A push, newton seconds: the speed it gives a body is this over its mass.
+    struct Impulse
+    {
+        static constexpr bool kUnit = true;
+        f32 value = 0;
+    };
+
     /// How fast something turns: radians a second.
     struct TurnRate
     {
