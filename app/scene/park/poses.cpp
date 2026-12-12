@@ -6,6 +6,7 @@
 #include "park/object/models.hpp"
 #include "park/person/motions.hpp"
 #include "park/ride/cars.hpp"
+#include "physics/body.hpp"
 #include "save/model/rides.hpp"
 #include "save/model/world.hpp"
 #include "scene/park/scene.hpp"
@@ -314,14 +315,16 @@ namespace rct3::scene::park
                     pose.motion = rct3::park::person::motion_number(into < kClapEnds.value ? "applausein" : left < kClapEnds.value ? "applauseout" : "applause").value_or(rct3::park::person::motion::kIdle);
                     pose.time = into < kClapEnds.value ? into : left < kClapEnds.value ? kClapEnds.value - left : into - kClapEnds.value;
                 }
-                // Knocked over, they go down, lie there, and get up for the last of it.
+                // Knocked over, they go down, lie there, and get up for the last of it. Thrown down by a tumble,
+                // they start lying there.
                 constexpr units::Seconds kGettingUp { 1.5f }; ///< Of it, a knocked over guest takes getting up
                 if (gesture->kind == simulation::GestureKind::Down)
                 {
+                    const f32 falling = simulation::kTuning.crashes.falling.value;
                     const f32 down = simulation::kTuning.crashes.knocked.value - gesture->left.value + scene->sim_time;
                     const bool up = gesture->left.value - scene->sim_time < kGettingUp.value;
-                    pose.motion = rct3::park::person::motion_number(down < kGettingUp.value ? "knockdownin" : up ? "knockdownout" : "knockdownloop").value_or(rct3::park::person::motion::kIdle);
-                    pose.time = down < kGettingUp.value ? down : up ? kGettingUp.value - gesture->left.value + scene->sim_time : down - kGettingUp.value;
+                    pose.motion = rct3::park::person::motion_number(down < falling ? "knockdownin" : up ? "knockdownout" : "knockdownloop").value_or(rct3::park::person::motion::kIdle);
+                    pose.time = down < falling ? down : up ? kGettingUp.value - gesture->left.value + scene->sim_time : down - falling;
                 }
             };
             // Held by the player they hang where the pointer has them; let go, they fall, then walk to the paths.
@@ -333,6 +336,13 @@ namespace rct3::scene::park
                 {
                     pose.world = glm::rotate(glm::translate(glm::mat4(1.0f), at.position), at.heading.value, glm::vec3(0.0f, 1.0f, 0.0f));
                     pose.motion = rct3::park::person::motion_number(slide_motion(at.heading.value, drop->drift, shown.staff)).value_or(rct3::park::person::motion::kIdle);
+                    return pose;
+                }
+                // Tumbling, they go with their body, flailing.
+                if (const auto* drop = held == nullptr ? &r.get<simulation::Dropped>(shown.guest) : nullptr; drop != nullptr && drop->tumble)
+                {
+                    pose.world = physics::drawn(&*drop->tumble, std::clamp(scene->sim_time / simulation::kTickSeconds, 0.0f, 1.0f));
+                    pose.motion = kDangleCrossMotion;
                     return pose;
                 }
                 const bool falling = held == nullptr && now.position.y > r.get<simulation::Dropped>(shown.guest).ground;

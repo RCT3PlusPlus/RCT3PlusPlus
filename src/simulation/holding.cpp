@@ -3,6 +3,8 @@
 
 #include "core/types.hpp"
 #include "math/portable.hpp"
+#include "physics/body.hpp"
+#include "physics/world.hpp"
 #include "simulation/animals.hpp"
 #include "simulation/components.hpp"
 #include "simulation/crash.hpp"
@@ -26,8 +28,32 @@
 namespace rct3::simulation
 {
 
-    void throw_person(entt::registry* r, entt::entity person, glm::vec3 at, glm::vec3 velocity, std::optional<NodeId> node)
+    namespace
     {
+        // A tumbling person's body: a tetrahedron on their feet, its point at their head.
+        /// Chosen by eye: wide enough at the foot to stand, narrow enough to topple when struck.
+        constexpr units::Distance kFootReach { 0.4f };
+        /// Physical: about how tall a child, a teenager and a grown-up stand, in AgeGroup's order.
+        constexpr std::array<units::Distance, 3> kStands { units::Distance { 1.2f }, units::Distance { 1.6f }, units::Distance { 1.75f } };
+        /// Physical: about what they weigh, in AgeGroup's order.
+        constexpr std::array<units::Mass, 3> kWeighs { units::Mass { 30 }, units::Mass { 55 }, units::Mass { 75 } };
+        /// Physical: a woman weighs about this share of what a man of her age does.
+        constexpr f32 kWomanWeighs = 0.85f;
+        /// Chosen by eye: clothes on grass rub a tumbling person to a stop within a few rolls.
+        constexpr f32 kPersonGrip = 0.6f;
+        /// Chosen by eye: the air slows a flailing person a little more than a car.
+        constexpr units::PerSecond kPersonDrag { 0.3f };
+        /// Chosen by eye: water stops them within a second.
+        constexpr units::PerSecond kPersonWaterDrag { 3 };
+        /// They lie still this long before they get up. Chosen by eye: a moment to see them land.
+        constexpr units::Seconds kLiesStill { 0.25f };
+        /// Or once they have tumbled this long, still or not. Chosen by eye: longer than any fall in a park.
+        constexpr units::Seconds kTumblesMost { 10 };
+    } // namespace
+
+    void throw_person(SimWorld* world, entt::entity person, glm::vec3 at, glm::vec3 velocity, std::optional<NodeId> node)
+    {
+        entt::registry* r = &world->registry;
         if (!r->valid(person) || r->any_of<Left, Held, Dropped>(person) || !r->all_of<Errand, Stride, Pose>(person) || !node)
             return;
         step_out(r, person);
@@ -36,7 +62,20 @@ namespace rct3::simulation
         pose.position = pose.was = at;
         const auto* surroundings = r->ctx().find<WreckSurroundings>();
         const f32 ground = surroundings != nullptr && surroundings->ground ? surroundings->ground({ at.x, at.z }) : 0.0f;
-        r->emplace<Dropped>(person, Dropped { .ground = ground, .fall = { -velocity.y }, .drift = { velocity.x, velocity.z }, .thrown = true, .node = node });
+        std::optional<physics::Body> tumble;
+        if (world->tumbling)
+        {
+            const auto* visitor = r->try_get<Visitor>(person);
+            const usize age = std::to_underlying(visitor != nullptr ? visitor->age : AgeGroup::Adult);
+            const f32 build = visitor != nullptr && visitor->female ? kWomanWeighs : 1.0f;
+            // Their own x along their heading's right, so the body turns as they are drawn.
+            tumble = physics::tetrahedron(at, glm::angleAxis(pose.heading.value, glm::vec3(0, 1, 0)), kFootReach, kStands[age], units::Mass { kWeighs[age].value * build });
+            tumble->grip = kPersonGrip;
+            tumble->drag = kPersonDrag;
+            tumble->water_drag = kPersonWaterDrag;
+            physics::set_moving(&*tumble, velocity, { });
+        }
+        r->emplace<Dropped>(person, Dropped { .ground = ground, .fall = { -velocity.y }, .drift = { velocity.x, velocity.z }, .thrown = true, .node = node, .tumble = std::move(tumble) });
     }
 
     void step_out(entt::registry* r, entt::entity person)
@@ -159,12 +198,13 @@ namespace rct3::simulation
         if (const auto* staff = r.try_get<Staff>(person); staff != nullptr && staff->role == StaffRole::Vendor)
             return false;
         const Pose& pose = r.get<Pose>(person);
-        throw_person(&r, person, pose.position, { }, r.get<Stride>(person).to);
+        throw_person(world, person, pose.position, { }, r.get<Stride>(person).to);
         auto* drop = r.try_get<Dropped>(person);
         if (drop == nullptr)
             return false;
         drop->thrown = false;
         drop->sliding = true;
+        drop->tumble.reset();
         return true;
     }
 
@@ -176,12 +216,40 @@ namespace rct3::simulation
 
         phase->emplace("Let go");
         // Those the player let go of fall to the ground, then walk straight to the path they go on from. Those
-        // a crash threw fly on as they fall, unslowed, and lie where they land till they get up.
+        // a crash threw fly on as they fall, unslowed, and lie where they land till they get up; with tumbling
+        // crashes on they tumble, bounce and roll as they land.
         const auto* surroundings = r.ctx().find<WreckSurroundings>();
         for (const entt::entity e : sorted(r.view<Dropped>()))
         {
             auto& drop = r.get<Dropped>(e);
             auto& pose = r.get<Pose>(e);
+            // Tumbling till they lie still a moment, or land in water; they lie on the ground under their body,
+            // their head the way it fell, and get up.
+            if (drop.tumble)
+            {
+                physics::Body& body = *drop.tumble;
+                const physics::Surroundings level { .ground = physics::level_ground(drop.ground) };
+                physics::advance(&body, { dt }, surroundings != nullptr && surroundings->bodies.ground ? &surroundings->bodies : &level);
+                drop.tumbled.value += dt;
+                const glm::vec3 middle = physics::middle(&body);
+                f32 lowest = middle.y;
+                for (const physics::Point& p : body.points)
+                    lowest = std::min(lowest, p.at.y);
+                pose.position = { middle.x, lowest, middle.z };
+                if (body.still >= kLiesStill || body.wet || drop.tumbled >= kTumblesMost)
+                {
+                    const physics::Frame lies = physics::frame_of(&body);
+                    const glm::vec3 head = lies.turn * glm::vec3(0, 1, 0);
+                    if (glm::length(glm::vec2(head.x, head.z)) > 0)
+                        pose.heading.value = math::atan2(-head.x, -head.z); // Fallen on their back
+                    drop.tumble.reset();
+                    drop.thrown = false;
+                    drop.drift = { };
+                    drop.ground = pose.position.y;
+                    r.emplace_or_replace<Gesture>(e, GestureKind::Down, kTuning.crashes.knocked - kTuning.crashes.falling);
+                }
+                continue;
+            }
             // Sliding, the slope pulls them down it and the ground's rub slows them, till they stop on gentler
             // ground, fall over and look for the nearest path.
             if (drop.sliding)

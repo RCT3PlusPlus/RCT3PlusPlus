@@ -63,6 +63,10 @@ namespace rct3::simulation
                     if (w.body)
                         for (const physics::Point& p : w.body->points)
                             mix_v(p.at), mix_v(p.was);
+        for (const auto [e, drop] : r.view<const Dropped>().each())
+            if (drop.tumble)
+                for (const physics::Point& p : drop.tumble->points)
+                    mix_v(p.at), mix_v(p.was);
         return h;
     }
 

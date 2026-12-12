@@ -15,6 +15,7 @@
 
 #include "core/types.hpp"
 #include "math/glm.hpp"
+#include "physics/body.hpp"
 #include "random/generator.hpp"
 #include "simulation/entt.hpp"
 #include "simulation/park/ledger_line.hpp"
@@ -475,6 +476,9 @@ namespace rct3::simulation
         entt::entity slide = entt::null; ///< The pool slide they came off the end of, splashing down
         units::Seconds fleeing { };      ///< Left of running from a dangerous animal, once out of its reach
         glm::vec2 fled { };              ///< Where that animal stood, x and z
+        /// Thrown with tumbling crashes on: their body as it tumbles, till it comes to rest and they lie there.
+        std::optional<physics::Body> tumble { };
+        units::Seconds tumbled { }; ///< Since they were thrown so
     };
 
     /// What a bin holds, in pieces of rubbish.

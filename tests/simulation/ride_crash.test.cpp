@@ -2,6 +2,7 @@
 #include "core/types.hpp"
 #include "physics/body.hpp"
 #include "simulation/coaster.hpp"
+#include "simulation/guests.hpp"
 #include "simulation/holding.hpp"
 #include "simulation/rides.hpp"
 #include "simulation/sandbox.hpp"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <doctest/doctest.h>
+#include <vector>
 
 using namespace rct3::simulation;
 
@@ -148,6 +150,47 @@ TEST_CASE("a crashed train's cars tumble as bodies, knocking over a guest on foo
     CHECK(park.run_until([&] { return wreck.state != WreckState::Flying; }, 60));
     CHECK(wreck.state == WreckState::Burning);
     CHECK(wreck.at.y < 1.5f);
+}
+
+TEST_CASE("a tumbling wreck's blast throws a child off faster than a grown-up beside them; both are back on the paths later")
+{
+    Sandbox park;
+    park.path({ 0, 0 }, { 4, 0 });
+    const auto ride = unfinished(&park);
+    auto& r = park.world().registry;
+    r.get<Attraction>(ride).testing = true;
+    const auto adult = park.guest({ 3, 0 }, { .nausea = 0.7f }); // Too queasy to queue for a ride, so on foot
+    const auto child = park.guest({ 3, 0 }, { .nausea = 0.7f });
+    r.get<Visitor>(child).age = AgeGroup::Child;
+    CHECK(park.run_until([&] { return r.all_of<Wrecks>(ride); }, 30));
+    // The first car set down still beside them, to blow up there; the other well away.
+    std::vector<Wreck>& cars = r.get<Wrecks>(ride).trains[0];
+    REQUIRE(cars.size() == 2);
+    for (usize k = 0; k < cars.size(); ++k)
+    {
+        REQUIRE(cars[k].body);
+        f32 lowest = cars[k].at.y;
+        for (const rct3::physics::Point& p : cars[k].body->points)
+            lowest = std::min(lowest, p.at.y);
+        const glm::vec3 to = r.get<Pose>(adult).position + glm::vec3(k == 0 ? 0 : 60, 0, 2) - glm::vec3(cars[k].at.x, lowest, cars[k].at.z);
+        for (rct3::physics::Point& p : cars[k].body->points)
+            p.was = p.at += to;
+    }
+    CHECK(park.run_until([&] { return cars[0].state != WreckState::Flying; }, 10));
+    REQUIRE(r.all_of<Dropped>(adult));
+    REQUIRE(r.all_of<Dropped>(child));
+    REQUIRE(r.get<Dropped>(adult).tumble);
+    REQUIRE(r.get<Dropped>(child).tumble);
+    const f32 grown = glm::length(rct3::physics::velocity_of(&*r.get<Dropped>(adult).tumble));
+    CHECK(grown > 1);
+    CHECK(glm::length(rct3::physics::velocity_of(&*r.get<Dropped>(child).tumble)) > 1.5f * grown);
+    CHECK(thought(&r, child, ThoughtKind::BeenInjured));
+    // Down, lying there, then up and back on the paths.
+    CHECK(park.run_until([&] { return !r.get<Dropped>(child).tumble; }, 60));
+    CHECK(r.get<Gesture>(child).kind == GestureKind::Down);
+    CHECK(park.run_until([&] { return !r.all_of<Dropped>(adult) && !r.all_of<Dropped>(child); }, 120));
+    CHECK(r.all_of<Errand, Stride>(adult));
+    CHECK(r.all_of<Errand, Stride>(child));
 }
 
 TEST_CASE("a crashed train is back in the station once its wrecks are gone and the ride opens again")

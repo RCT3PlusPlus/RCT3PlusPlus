@@ -57,6 +57,9 @@ namespace rct3::physics
         units::Distance length { };
     };
 
+    /// Land flat at `height` everywhere, for bodies where the park's own land is not known.
+    [[nodiscard]] TriangleSource level_ground(f32 height);
+
     /// Moves `bodies` on by one step (kStep) through `around`, holding `joints`. Bodies do not touch each other.
     /// `near` is emptied and used for the triangles near each body.
     void step(std::span<Body* const> bodies, std::span<const Joint> joints, const Surroundings* around, std::vector<Triangle>* near);

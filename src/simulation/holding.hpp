@@ -39,8 +39,9 @@ namespace rct3::simulation
     bool slide(SimWorld* world, entt::entity person);
 
     /// Throws `person`, on foot or just let out of a crashed ride, from `at` at `velocity`: they fly, land
-    /// knocked over, lie there a while, then walk to `node` and go on from there.
-    void throw_person(entt::registry* r, entt::entity person, glm::vec3 at, glm::vec3 velocity, std::optional<NodeId> node);
+    /// knocked over, lie there a while, then walk to `node` and go on from there. With tumbling crashes on
+    /// (SimWorld::tumbling) they tumble as a body, as heavy as their age and build make them.
+    void throw_person(SimWorld* world, entt::entity person, glm::vec3 at, glm::vec3 velocity, std::optional<NodeId> node);
 
     /// Takes `person` out of what they were doing on foot: out of the queue they stood in, away from their party
     /// till they land (rejoin), and, a mechanic, off the job in hand.
