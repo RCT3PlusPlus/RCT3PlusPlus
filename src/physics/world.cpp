@@ -150,6 +150,7 @@ namespace rct3::physics
             body->touching = true;
             way = glm::normalize(way);
             pressed /= area;
+            body->hit.value = std::max(body->hit.value, glm::dot(centre_was - centre, way) / kStep.value);
 
             // 3. How deep it reaches past the surface pressed, less what it may sink in.
             f32 deepest = -std::numeric_limits<f32>::max();
@@ -165,8 +166,11 @@ namespace rct3::physics
             if (depth <= 0 || 2 * reach <= nearest)
                 return;
 
-            // 4. Each point slides less by its share of the depth, then is pushed out by it, the nearest the place
+            // 4. Each point pressed in stops going further in and slides less by its share of the depth, the few
+            // pressed in holding back the whole body; then each is pushed out by its share, the nearest the place
             // pressed most: as a box tips, what it presses on moves towards its lower edge, which then holds it up.
+            const auto pressed_in = static_cast<f32>(std::ranges::count_if(points, [&](const Point& p) { return glm::dot(pressed - p.at, way) > 0; }));
+            const f32 holding = static_cast<f32>(points.size()) / std::max(pressed_in, 1.0f);
             for (Point& p : points)
             {
                 const f32 below = glm::dot(pressed - p.at, way);
@@ -174,9 +178,12 @@ namespace rct3::physics
                 if (below > 0)
                 {
                     const glm::vec3 moved = p.at - p.was;
-                    const glm::vec3 sliding = moved - way * glm::dot(moved, way);
+                    const f32 into = glm::dot(moved, way);
+                    const glm::vec3 sliding = moved - way * into;
+                    if (into < 0)
+                        p.was += way * into;
                     if (const f32 slide = glm::length(sliding); slide > 0)
-                        p.was += sliding * (std::min(slide, body->grip * depth * share) / slide);
+                        p.was += sliding * (std::min(slide, body->grip * depth * share * holding) / slide);
                 }
                 p.at += way * (depth * share);
             }

@@ -91,6 +91,8 @@
         "LightShafts": "Light shafts",
         "DisableWeather": "Disable weather",
         "DisableWeatherHelp": "Tick to keep the weather as it is now: no new forecasts, no change in the temperature or the wind.",
+        "TumblingCrashes": "Tumbling crashes",
+        "TumblingCrashesHelp": "Tick for a crashed train's cars to tumble, roll and slide to rest on the ground before they blow up, knocking over anyone in their way. Untick for simpler flights that bounce once and blow up.",
         "OriginalFinances": "Original finances window",
         "OriginalFinancesHelp": "Tick for the finances window as the original game had it: the monthly summary and the graphs, without the longer ledger and the rest.",
         "Cheats": "Allow cheats",

@@ -4,6 +4,8 @@
 #include "park/enclosures.hpp"
 #include "park/object/pick.hpp"
 #include "parkfile/saved_park.hpp"
+#include "physics/ground.hpp"
+#include "physics/world.hpp"
 #include "profiling/profiler.hpp"
 #include "save/model/people.hpp"
 #include "save/model/rides.hpp"
@@ -32,8 +34,10 @@
 #include "scene/track/trains.hpp"
 #include "scene/zoo_animals.hpp"
 #include "simulation/animals.hpp"
+#include "simulation/boat.hpp"
 #include "simulation/challenges.hpp"
 #include "simulation/components.hpp"
+#include "simulation/crash.hpp"
 #include "simulation/enjoyment.hpp"
 #include "simulation/fence_wear.hpp"
 #include "simulation/guests.hpp"
@@ -57,12 +61,14 @@
 #include <cmath>
 #include <format>
 #include <future>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace rct3::scene::park::frame
 {
@@ -153,26 +159,58 @@ namespace rct3::scene::park::frame
                 scene->machine_waves = rct3::park::pools::machine_waves(&scene->pools, scene->scenery_pool_extras, &scene->grid);
             }
             // What a crashed train's wrecks fly over and into: the ground, and the scenery, stalls and flat rides
-            // standing in the park, each as the box it is clicked in.
+            // standing in the park, each as the box it is clicked in, and the water.
             // shortcut: wrecks fly through the tracked rides, their own and others', with their stations and
-            // fences; upgrade if they should hit other rides' track.
+            // fences, and through pools' water; upgrade if they should hit other rides' track or splash in pools.
+            const auto stands = [scene](const rct3::park::object::PickBox& box) {
+                const save::model::PlacedObject& o = scene->objects[box.object_index];
+                const auto owner = scene->attractions.find(o.id);
+                const bool tracked = owner != scene->attractions.end() && owner->second.kind == rct3::park::AttractionRef::Kind::Ride && owner->second.index < scene->rides.rides.size() && scene->rides.rides[owner->second.index].track;
+                return !o.hidden && !o.fixture && !tracked;
+            };
             scene->sim.registry.ctx().insert_or_assign(
                 simulation::WreckSurroundings {
                     .ground = [scene](glm::vec2 p) { return scene->grid.height_at(p.x, p.y).value_or(0.0f); },
                     .struck =
-                        [scene](glm::vec3 p) {
+                        [scene, stands](glm::vec3 p) {
                             if (scene->pick_boxes_of != scene->objects.size())
                                 place_objects(scene);
                             return std::ranges::any_of(scene->pick_boxes, [&](const rct3::park::object::PickBox& box) {
                                 if (glm::any(glm::lessThan(p, box.park_low)) || glm::any(glm::greaterThan(p, box.park_high)))
                                     return false;
-                                const save::model::PlacedObject& o = scene->objects[box.object_index];
-                                const auto owner = scene->attractions.find(o.id);
-                                const bool tracked = owner != scene->attractions.end() && owner->second.kind == rct3::park::AttractionRef::Kind::Ride && owner->second.index < scene->rides.rides.size() && scene->rides.rides[owner->second.index].track;
                                 const glm::vec3 local(box.back * glm::vec4(p, 1));
-                                return !o.hidden && !o.fixture && !tracked && glm::all(glm::greaterThanEqual(local, box.low)) && glm::all(glm::lessThanEqual(local, box.high));
+                                return stands(box) && glm::all(glm::greaterThanEqual(local, box.low)) && glm::all(glm::lessThanEqual(local, box.high));
                             });
                         },
+                    .bodies = {
+                        .ground = [scene](glm::vec3 low, glm::vec3 high, std::vector<physics::Triangle>* out) { physics::ground_triangles(&scene->grid, low, high, out); },
+                        .standing =
+                            [scene, stands](glm::vec3 low, glm::vec3 high, std::vector<physics::Triangle>* out) {
+                                if (scene->pick_boxes_of != scene->objects.size())
+                                    place_objects(scene);
+                                // Each face of a box, corners by bits (x, y, z), as two triangles.
+                                constexpr std::array<std::array<u8, 3>, 12> kFaces { { { 0, 2, 6 }, { 0, 6, 4 }, { 1, 7, 3 }, { 1, 5, 7 }, { 0, 4, 5 }, { 0, 5, 1 }, { 2, 3, 7 }, { 2, 7, 6 }, { 0, 1, 3 }, { 0, 3, 2 }, { 4, 6, 7 }, { 4, 7, 5 } } };
+                                for (const rct3::park::object::PickBox& box : scene->pick_boxes)
+                                {
+                                    if (glm::any(glm::lessThan(high, box.park_low)) || glm::any(glm::greaterThan(low, box.park_high)) || !stands(box))
+                                        continue;
+                                    const glm::mat4 placed = glm::inverse(box.back);
+                                    std::array<glm::vec3, 8> corners { };
+                                    for (usize k = 0; k < corners.size(); ++k)
+                                        corners[k] = glm::vec3(placed * glm::vec4((k & 1) != 0 ? box.high.x : box.low.x, (k & 2) != 0 ? box.high.y : box.low.y, (k & 4) != 0 ? box.high.z : box.low.z, 1));
+                                    for (const auto& [a, b, c] : kFaces)
+                                        out->push_back({ .a = corners[a], .b = corners[b], .c = corners[c] });
+                                }
+                            },
+                        .water =
+                            [scene](glm::vec2 p) -> std::optional<f32> {
+                                const auto* water = scene->sim.registry.ctx().find<simulation::WaterTiles>();
+                                if (water == nullptr)
+                                    return std::nullopt;
+                                const glm::ivec2 tile = water->tile_of(p);
+                                return water->at(tile.x, tile.y);
+                            },
+                    },
                 });
             // One lifeguard sits in each lifeguard chair, come with it and gone with it, as the game has them.
             // shortcut: a sacked lifeguard's chair gets a new one when the chairs next change; match the game once

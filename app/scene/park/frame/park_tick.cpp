@@ -694,7 +694,7 @@ namespace rct3::scene::park::frame
                     continue;
                 save::model::Ride& ride = scene->rides.rides[i];
                 ride.base.time_since_crash = wrecks->since;
-                // Each wreck goes up in flames and smoke as it blows up.
+                // Each wreck goes up in flames and smoke as it blows up, and throws up water as it comes down in it.
                 for (usize t = 0; t < wrecks->trains.size(); ++t)
                     for (usize k = 0; k < wrecks->trains[t].size(); ++k)
                     {
@@ -705,6 +705,11 @@ namespace rct3::scene::park::frame
                         else if (wreck.state == simulation::WreckState::Burning && scene->wrecks_blown.insert(key).second)
                             for (const std::string_view effect : { "CoasterExplosion", "CoasterSmoke" })
                                 fire_park_particles(&scene->particles, effect, wreck.at, glm::vec3(0, 1, 0));
+                        if (!wreck.splash)
+                            scene->wrecks_splashed.erase(key);
+                        else if (scene->wrecks_splashed.insert(key).second)
+                            for (const std::string_view effect : { "watersplashbig", "waterwakemedium" })
+                                fire_park_particles(&scene->particles, effect, *wreck.splash, glm::vec3(0, 1, 0));
                     }
                 auto& [crashes, dangers, injured] = scene->crashes_seen[scene->ride_entities[i]];
                 if (wrecks->crashes == crashes)
@@ -866,6 +871,7 @@ namespace rct3::scene::park::frame
             return found != items.get().end() ? found->strength : 0.0f;
         };
         profiling::section("Guests", [&] {
+            scene->sim.tumbling = options->flag(config::game::GameOption::TumblingCrashes);
             simulation::step(&scene->sim);
             news.born = simulation::step_animals(&scene->sim, animal_ground, { simulation::kTickSeconds }, &scene->park.messages);
             simulation::step_toys(&scene->sim, animal_ground, { simulation::kTickSeconds });

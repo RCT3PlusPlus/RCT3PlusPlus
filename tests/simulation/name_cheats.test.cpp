@@ -75,6 +75,7 @@ TEST_CASE("name cheats: a big blast knocks over a guest out of an ordinary one's
     for (const bool big : { false, true })
     {
         Sandbox park;
+        park.world().tumbling = false; // Wrecks on simple arcs, which can be moved by hand
         park.path({ 0, 0 }, { 8, 0 });
         const auto ride = park.flat_ride("Looper", { 8, 0 }, 100, { .capacity = 2, .cycle_seconds = 1000 });
         auto& r = park.world().registry;

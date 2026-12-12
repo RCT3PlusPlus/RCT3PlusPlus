@@ -903,7 +903,8 @@ namespace rct3::scene::park
         std::vector<entt::entity> unreliable_rides;      ///< Rides the player has been told are unreliable, until they recover
         /// Of each ride whose trains have crashed, the crashes, dangers and injured (simulation::Wrecks) already taken in.
         std::unordered_map<entt::entity, std::tuple<u32, u32, u32>> crashes_seen;
-        std::set<std::tuple<entt::entity, usize, usize>> wrecks_blown; ///< By ride, train and car: wrecks shown blowing up
+        std::set<std::tuple<entt::entity, usize, usize>> wrecks_blown;    ///< By ride, train and car: wrecks shown blowing up
+        std::set<std::tuple<entt::entity, usize, usize>> wrecks_splashed; ///< Likewise, wrecks shown coming down in water
         /// The attraction whose construction tab was pressed, for the construction window to take; the panel only asks.
         std::optional<rct3::park::AttractionRef> construct_requested;
         /// Whether the view rides along in a car, on a flat ride, with a person or with an animal.

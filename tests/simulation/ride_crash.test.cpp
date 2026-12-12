@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/types.hpp"
+#include "physics/body.hpp"
 #include "simulation/coaster.hpp"
 #include "simulation/holding.hpp"
 #include "simulation/rides.hpp"
@@ -97,6 +98,7 @@ TEST_CASE("riders thrown from a crashed train fly on the way it went, land knock
 TEST_CASE("a guest near a crash thinks it a disaster, and one beside a wreck blowing up is knocked over")
 {
     Sandbox park;
+    park.world().tumbling = false; // Wrecks on simple arcs, which can be moved by hand
     park.path({ 0, 0 }, { 4, 0 });
     const auto ride = unfinished(&park);
     auto& r = park.world().registry;
@@ -122,6 +124,32 @@ TEST_CASE("a guest near a crash thinks it a disaster, and one beside a wreck blo
     CHECK(r.get<Gesture>(near).kind == GestureKind::Down);
 }
 
+TEST_CASE("a crashed train's cars tumble as bodies, knocking over a guest on foot in their way")
+{
+    Sandbox park;
+    park.path({ 0, 0 }, { 4, 0 });
+    const auto ride = unfinished(&park);
+    auto& r = park.world().registry;
+    r.get<Attraction>(ride).testing = true;
+    const auto near = park.guest({ 3, 0 }, { .nausea = 0.7f }); // Too queasy to queue for a ride, so on foot
+    CHECK(park.run_until([&] { return r.all_of<Wrecks>(ride); }, 30));
+    Wreck& wreck = r.get<Wrecks>(ride).trains[0][0];
+    REQUIRE(wreck.body);
+    CHECK(wreck.body->points.size() == 8);
+    // Carried, flying as it was, to just behind the guest.
+    const glm::vec3 to = r.get<Pose>(near).position + glm::vec3(-1, 1, 0) - wreck.at;
+    for (rct3::physics::Point& p : wreck.body->points)
+        p.at += to, p.was += to;
+    park.run(1);
+    REQUIRE(r.all_of<Dropped>(near));
+    CHECK(r.get<Dropped>(near).thrown);
+    CHECK(thought(&r, near, ThoughtKind::BeenInjured));
+    // It comes to rest on the ground at last and blows up there.
+    CHECK(park.run_until([&] { return wreck.state != WreckState::Flying; }, 60));
+    CHECK(wreck.state == WreckState::Burning);
+    CHECK(wreck.at.y < 1.5f);
+}
+
 TEST_CASE("a crashed train is back in the station once its wrecks are gone and the ride opens again")
 {
     Sandbox park;
@@ -144,6 +172,7 @@ TEST_CASE("a crashed train is back in the station once its wrecks are gone and t
 TEST_CASE("a ghost train's crash flies its wrecks but hurts no one, closes nothing and is not counted")
 {
     Sandbox park;
+    park.world().tumbling = false; // Wrecks on simple arcs, which can be moved by hand
     park.path({ 0, 0 }, { 4, 0 });
     const auto ride = unfinished(&park);
     auto& r = park.world().registry;

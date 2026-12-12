@@ -882,13 +882,7 @@ namespace rct3::scene::park
                     const auto* wrecks = scene->sim.registry.try_get<simulation::Wrecks>(ride);
                     const usize car = static_cast<usize>(std::ranges::count_if(std::span(scene->car_spots).first(i), [&](const rct3::park::ride::CarSpot& s) { return s.ride == spot.ride && s.train == spot.train; }));
                     const auto* wreck = wrecks != nullptr && spot.train < wrecks->trains.size() && car < wrecks->trains[spot.train].size() ? &wrecks->trains[spot.train][car] : nullptr;
-                    if (wreck == nullptr || wreck->state == simulation::WreckState::Gone)
-                        place = glm::mat4(0.0f);
-                    else
-                    {
-                        const glm::vec3 left(place[3]);
-                        place = glm::translate(glm::mat4(1.0f), left + wreck->at - wreck->from) * glm::mat4_cast(wreck->turned) * glm::translate(glm::mat4(1.0f), -left) * place;
-                    }
+                    place = wreck != nullptr ? simulation::wrecked(wreck, &place, std::clamp(scene->sim_time / simulation::kTickSeconds, 0.0f, 1.0f)) : glm::mat4(0.0f);
                 }
                 else if (const auto model = scene->models.find(rct3::park::object::model_ref(&scene->cars[i])); model != scene->models.end())
                 {

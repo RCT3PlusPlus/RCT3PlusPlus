@@ -56,6 +56,7 @@ namespace rct3::simulation
         StepBuffers buffers { };
         f32 guest_slowdown = 1;            ///< Developer switch: guests live this many times slower than the park
         bool parties_huddle_often = false; ///< Developer switch: a wandering party stands together at every rest
+        bool tumbling = true;              ///< Option: a crashed train's cars tumble as bodies; off, they fly simple arcs
         NameCheats cheats { };             ///< Set off by renaming guests
     };
 

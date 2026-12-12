@@ -896,6 +896,11 @@ namespace rct3::scene::park
                 .held_on_chains = spin->held_on_chains,
             };
         }
+        // How big a car is, for its wreck, from the finest look of its shape.
+        train->car_bounds.reset();
+        for (const rct3::park::object::ModelPart& part : model->levels.front().parts)
+            for (const rct3::park::object::ModelVertex& v : part.vertices)
+                train->car_bounds = train->car_bounds ? std::array { glm::min((*train->car_bounds)[0], v.position), glm::max((*train->car_bounds)[1], v.position) } : std::array { v.position, v.position };
         // shortcut: the train weighs its empty cars and links, upgrade with riders' weight.
         train->stalls_by_design = rules != nullptr && rules->trains_stall_by_design();
         if (model->mass > 0 && mass.value > 0)

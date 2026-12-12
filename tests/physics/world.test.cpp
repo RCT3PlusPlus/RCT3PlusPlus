@@ -31,7 +31,7 @@ namespace
         } };
     }
 
-    /// Runs `body` on for `seconds` in ticks of a quarter of a second, as the park does, calling `each` after every step.
+    /// Runs `body` on for `seconds`, a step at a time, calling `each` after every step.
     template<typename Each> void run(Body* body, const Surroundings* around, f32 seconds, Each each)
     {
         std::vector<Triangle> near;
@@ -65,6 +65,8 @@ TEST_CASE("a dropped box comes to rest on the ground, never rising above where i
     f32 highest = 0;
     run(&body, &flat, 3, [&] { highest = std::max(highest, middle(&body).y); });
     CHECK(highest <= 3);
+    // It came down on its lowest corner from about 2.3 m up: as fast as falling that far makes it.
+    CHECK(body.hit.value == doctest::Approx(std::sqrt(2 * units::kGravity.value * 2.3f)).epsilon(0.15));
     CHECK(body.touching);
     CHECK(body.still.value > 0);
     CHECK(middle(&body).y == doctest::Approx(0.5f).epsilon(0.15));

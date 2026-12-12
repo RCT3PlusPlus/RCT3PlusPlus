@@ -35,6 +35,7 @@ namespace rct3::config::game
             { O::ShuffleBackgroundMusic, "shuffle_background_music", 0, 1, 1, 0 },
             { O::MenuTrack, "menu_track", 0, 50, 1, 0 },
             { O::DisableWeather, "disable_weather", 0, 1, 1, 0 },
+            { O::TumblingCrashes, "tumbling_crashes", 0, 1, 1, 1 }, // On, as in the game
             { O::OriginalFinances, "original_finances", 0, 1, 1, 0 },
             { O::Cheats, "cheats", 0, 1, 1, 1 }, // On, as in the game
 
