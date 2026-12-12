@@ -207,6 +207,7 @@ namespace rct3::scene::park
         constexpr std::string_view kToolFolder = "People/Handyman";
         constexpr std::string_view kRingFolder = "Cars/TrackedRideCars/RingSlide";
         constexpr std::string_view kToyFolder = "WildAnimals/Items";
+        constexpr std::string_view kRacerFolder = "ACAM";
         /// The umbrella shapes, in the order of ParkScene::umbrellas.
         constexpr std::array<std::string_view, 2> kUmbrellaShapes { "UmbrellaOpen", "KidsUmbrellaOpen" };
 
@@ -221,7 +222,8 @@ namespace rct3::scene::park
             const std::string tools = install->find(kToolFolder).value_or(install->root() / kToolFolder).lexically_relative(install->root()).generic_string();
             const std::string ring = install->find(kRingFolder).value_or(install->root() / kRingFolder).lexically_relative(install->root()).generic_string();
             const std::string toys = install->find(kToyFolder).value_or(install->root() / kToyFolder).lexically_relative(install->root()).generic_string();
-            const std::array<std::string_view, 5> folders { folder, litter, tools, ring, toys };
+            const std::string racer = install->find(kRacerFolder).value_or(install->root() / kRacerFolder).lexically_relative(install->root()).generic_string();
+            const std::array<std::string_view, 6> folders { folder, litter, tools, ring, toys, racer };
             const rct3::park::AssetIndex index = rct3::park::AssetIndex::scan(&install->root(), folders);
             rct3::park::object::ModelLoader loader(&index);
             std::vector<rct3::park::object::ObjectBatch> batches;
@@ -306,6 +308,45 @@ namespace rct3::scene::park
                         v.position -= middle;
                     part.indices = std::move(kept);
                 }
+            }
+            // The racer a name cheat drops in: its hull, which names the points its wheels sit on, and one wheel for
+            // all four. Its shape comes from them: the hull's size, the wheels' places, and their size as each sits
+            // turned on its point.
+            constexpr std::array<std::string_view, 4> kWheelPoints { "wheelfl", "wheelfr", "wheelbl", "wheelbr" };
+            auto hull = loader.load_shape("BuggyHull", std::format("{}/Buggy", racer));
+            auto wheel = loader.load_shape("BuggyWheel", std::format("{}/Buggy", racer));
+            const auto point_of = [&](std::string_view name) { return std::ranges::find(hull->marks, name, [](const auto& mark) { return std::string_view(mark.first); }); };
+            if (hull && wheel && std::ranges::all_of(kWheelPoints, [&](std::string_view name) { return point_of(name) != hull->marks.end(); }))
+            {
+                const auto bounds = [](const rct3::park::object::ObjectModel& model) {
+                    std::array<glm::vec3, 2> b { glm::vec3(std::numeric_limits<f32>::max()), glm::vec3(-std::numeric_limits<f32>::max()) };
+                    for (const rct3::park::object::ModelPart& part : model.levels.front().parts)
+                        for (const rct3::park::object::ModelVertex& v : part.vertices)
+                            b = { glm::min(b[0], v.position), glm::max(b[1], v.position) };
+                    return b;
+                };
+                RacerLooks looks;
+                const auto [low, high] = bounds(*hull);
+                looks.shape.low = low;
+                looks.shape.high = high;
+                for (usize w = 0; w < kWheelPoints.size(); ++w)
+                {
+                    const glm::mat4 place = point_of(kWheelPoints[w])->second;
+                    looks.shape.wheels[w] = glm::vec3(place[3]);
+                    looks.wheel_turns[w] = glm::mat4(glm::mat3(place));
+                }
+                const auto [wheel_low, wheel_high] = bounds(*wheel);
+                glm::vec3 reach { 0.0f };
+                for (usize k = 0; k < 8; ++k)
+                    reach = glm::max(reach, glm::abs(glm::mat3(looks.wheel_turns[0]) * glm::vec3((k & 1) != 0 ? wheel_high.x : wheel_low.x, (k & 2) != 0 ? wheel_high.y : wheel_low.y, (k & 4) != 0 ? wheel_high.z : wheel_low.z)));
+                looks.shape.wheel_half_width = { reach.x };
+                looks.shape.wheel_radius = { std::max(reach.y, reach.z) };
+                add_pictures(hull);
+                add_pictures(wheel);
+                looks.hull = std::move(*hull);
+                looks.wheel = std::move(*wheel);
+                logging::logger("park").info("racer: {:.2f} by {:.2f} by {:.2f}, wheels {:.2f} wide and {:.2f} high", high.x - low.x, high.y - low.y, high.z - low.z, 2 * reach.x, 2 * looks.shape.wheel_radius.value);
+                scene->racer_looks = std::move(looks);
             }
             // Painted in the car's own colours, under the plain name the people's mesh asks for.
             if (scene->swim_ring)

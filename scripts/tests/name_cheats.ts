@@ -113,7 +113,7 @@ await frames(3);
 expect(grouped() === before_groups, "the groups kept");
 
 // A cheat rct3++ has no system for yet says so, and the guest keeps the name.
-for (const key of ["CheatPeepName_Lean", "CheatPeepName_Fawkes", "CheatPeepName_Moss", "CheatPeepName_FunnyDarts"]) {
+for (const key of ["CheatPeepName_Lean", "CheatPeepName_Fawkes", "CheatPeepName_FunnyDarts"]) {
     const told = park.messages().filter((m) => m.key === "Rct3pp_Cheat_NotYet").length;
     const someone = guest();
     people.rename(someone, name(key));

@@ -101,6 +101,9 @@ declare namespace keys {
     function press(combo: string): void;
     /** Types `text` for a frame. */
     function type(text: string): void;
+    /** Holds the keys written as press() takes them down, or with `on` false lets them go, for the keys that act
+     *  while held: the camera's moves, and driving the racer. */
+    function hold(combo: string, on: boolean): void;
 }
 
 declare namespace clipboard {
@@ -589,7 +592,8 @@ declare namespace camera {
     function lens(): { drops: number; sheets: number };
     /** Riding along: in a car of a ride with a track (its place in rides.list() and the car's), on a flat ride (the
      *  seat or its fixed camera), going with a person (their place in people.list(); ride is -1), or AnimalCam with
-     *  an animal (its id in animals.list(); ride and car are -1), the DartCam circling an escaped one. Once it is seen from (a frame or so after it
+     *  an animal (its id in animals.list(); ride and car are -1), the DartCam circling an escaped one, or with the
+     *  racer a name cheat drops in (ride and car are -1). Once it is seen from (a frame or so after it
      *  starts, which no field tells), the rider's eyes in world units and the way they look. Undefined while the
      *  view is overhead. */
     function riding():
@@ -602,6 +606,14 @@ declare namespace camera {
               | { kind: "seat" | "fixed"; ride: RideIndex; car: number }
               | { kind: "guest" | "behind"; ride: -1; car: PersonIndex }
               | { kind: "follow" | "static" | "head" | "dartcam"; ride: -1; car: -1; animal: number }
+              | {
+                    kind: "chase" | "high" | "far" | "driver";
+                    ride: -1;
+                    car: -1;
+                    /** Its hull's middle in world units, how near straight up its up points (1 upright, -1 on its
+                     *  roof), and its speed in world units a second. */
+                    racer: { at: [WorldUnits, WorldUnits, WorldUnits]; upright: number; speed: number };
+                }
           ))
         | undefined;
 }

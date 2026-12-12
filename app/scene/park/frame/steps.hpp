@@ -79,7 +79,7 @@ namespace rct3::scene::park::frame
     /// Moves the darts fired on, and puts the loose animals they strike to sleep.
     void fly_darts(ParkScene* scene, units::Seconds elapsed);
 
-    /// Moves the camera by the frame's input, unless riding along.
+    /// Moves the camera by the frame's input, unless riding along, and the racer on, driven while riding along with it.
     void move_view(ParkScene* scene, const ParkInput* input, bool over, const config::game::GameOptions* options, units::Seconds elapsed);
 
     /// The game's commands bound to keys: pausing and the ride camera's.

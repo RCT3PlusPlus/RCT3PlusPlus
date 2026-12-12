@@ -5,6 +5,7 @@
 #include "core/hash.hpp"
 #include "core/types.hpp"
 #include "logging/log.hpp"
+#include "math/portable.hpp"
 #include "park/chain_lifts.hpp"
 #include "park/object/models.hpp"
 #include "park/object/pick.hpp"
@@ -12,6 +13,8 @@
 #include "park/ride/cars.hpp"
 #include "park/ride/placement.hpp"
 #include "park/water/flow.hpp"
+#include "physics/body.hpp"
+#include "physics/racer.hpp"
 #include "profiling/profiler.hpp"
 #include "save/model/rides.hpp"
 #include "save/model/world.hpp"
@@ -227,6 +230,16 @@ namespace rct3::scene::park
                 // float of their own rides that instead.
                 if (scene->swim_ring && shown.guest != entt::null && scene->sim.registry.all_of<simulation::Floating>(shown.guest) && !own_float(&*scene->person_models, &*pose))
                     placed.push_back({ .world = pose->world, .held = &*scene->swim_ring });
+            }
+            // The racer, between its last two steps: its hull about its middle, each wheel turned on its point.
+            if (moving && scene->racer && scene->racer_looks)
+            {
+                const physics::Racer& racer = *scene->racer;
+                const RacerLooks& looks = *scene->racer_looks;
+                const f32 share = std::clamp(racer.parts[0].owed.value / physics::kStep.value, 0.0f, 1.0f);
+                placed.push_back({ .world = glm::translate(physics::drawn(&racer.parts[0], share), -(looks.shape.low + looks.shape.high) * 0.5f), .held = &looks.hull });
+                for (usize w = 0; w < looks.wheel_turns.size(); ++w)
+                    placed.push_back({ .world = physics::drawn(&racer.parts[1 + w], share) * looks.wheel_turns[w], .held = &looks.wheel });
             }
             // Litter and sick lying on the paths, with what moves: each piece somewhere about its tile, turned its
             // own way.
@@ -1076,9 +1089,43 @@ namespace rct3::scene::park
                 }
             }
         }
+        // With the racer: from over its middle, back along the way it heads, which the view takes a moment to turn
+        // to, low, high or far; or from its driver's seat, tipping and rolling with it. Its hull is modelled facing
+        // +Z with +Y up.
+        f32 racer_back = 0;
+        if (scene->riding_racer && scene->racer && scene->racer_looks)
+        {
+            constexpr f32 kHeadingFollow = 4; ///< Chosen by feel: of the turn left to make, the share the chase views make a second
+            struct Chase
+            {
+                f32 up = 0;
+                f32 back = 0;
+                units::Radians pitch { }; ///< Down
+            };
+            constexpr std::array<Chase, 3> kChases { { { .up = 1.5f, .back = 7, .pitch = { 0.15f } }, { .up = 2, .back = 9, .pitch = { 0.45f } }, { .up = 3, .back = 15, .pitch = { 0.45f } } } }; // Chosen by eye
+            constexpr glm::vec3 kDriverEyes { 0.25f, 0.6f, 0.1f };                                                                                                                                 ///< Chosen by eye: in the hull's model, just before the driver's face
+            const physics::Racer& racer = *scene->racer;
+            const RacerLooks& looks = *scene->racer_looks;
+            const glm::mat4 body = physics::drawn(&racer.parts[0], std::clamp(racer.parts[0].owed.value / physics::kStep.value, 0.0f, 1.0f));
+            const glm::vec3 ahead(body[2]);
+            if (glm::length(glm::vec2(ahead.x, ahead.z)) > 0.1f)
+                scene->racer_heading.value += std::remainder(math::atan2(ahead.x, ahead.z) - scene->racer_heading.value, glm::two_pi<f32>()) * (1 - std::exp(-kHeadingFollow * seconds));
+            if (scene->racer_eye == RacerEye::Seat)
+            {
+                const glm::mat4 eyes = glm::translate(glm::translate(body, -(looks.shape.low + looks.shape.high) * 0.5f), kDriverEyes);
+                scene->seat = rct3::park::looked_round(&eyes, scene->ride_turn);
+            }
+            else
+            {
+                const Chase& chase = kChases[std::to_underlying(scene->racer_eye)];
+                const glm::mat4 mount = glm::rotate(glm::translate(glm::rotate(glm::translate(glm::mat4(1.0f), glm::vec3(body[3])), scene->racer_heading.value, glm::vec3(0, 1, 0)), glm::vec3(0, chase.up, 0)), chase.pitch.value, glm::vec3(1, 0, 0));
+                scene->seat = rct3::park::looked_round(&mount, scene->ride_turn);
+                racer_back = chase.back;
+            }
+        }
         // The wheel pulls the view back off its mount, the farther the more it is turned. Pulled back, it stays
         // over the ground, unless the mount itself is under it, as in a tunnel.
-        if (const f32 back = scene->ride_pull * scene->ride_pull + (scene->riding_person && scene->person_behind ? kBehindDistance : 0) + animal_back; scene->seat && back > 0)
+        if (const f32 back = scene->ride_pull * scene->ride_pull + (scene->riding_person && scene->person_behind ? kBehindDistance : 0) + animal_back + racer_back; scene->seat && back > 0)
         {
             const glm::vec3 mount((*scene->seat)[3]);
             scene->seat = glm::translate(*scene->seat, glm::vec3(0, 0, -back));

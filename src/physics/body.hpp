@@ -23,6 +23,10 @@ namespace rct3::physics
     inline constexpr f32 kStepsPerSecond = 60;
     inline constexpr units::Seconds kStep { 1 / kStepsPerSecond };
 
+    /// A body is moved on at most this many steps at once; the rest of a longer time is let go. Chosen: half a
+    /// second, so a long pause in drawing does not stall the next frame.
+    inline constexpr i32 kMostSteps = 30;
+
     /// Points round a wheel's ring. Chosen by eye: it rolls smoothly yet costs little to test.
     inline constexpr usize kWheelRing = 12;
 

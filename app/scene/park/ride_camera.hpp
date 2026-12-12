@@ -20,6 +20,7 @@ namespace rct3::scene::park
 
     struct ParkScene;
     enum class AnimalEye : u8;
+    enum class RacerEye : u8;
 
     /// The escaped animals still loose: awake, or asleep where a dart felled them, but not yet in a crate or carried.
     [[nodiscard]] std::vector<entt::entity> loose_animals(const ParkScene* scene);
@@ -35,6 +36,10 @@ namespace rct3::scene::park
     /// AnimalCam: goes with zoo animal `animal`, out of its crate, looking at it as `eye` says, as ride_along does
     /// in a car; the type button goes round the three views, the train buttons go from animal to animal.
     void ride_animal(ParkScene* scene, const ui::InterfaceAssets* assets, entt::entity animal, AnimalEye eye);
+
+    /// Goes with the racer, looking at it as `eye` says, as ride_along does in a car; the camera buttons go round its
+    /// views, and the move keys and Space drive it meanwhile. Nothing when there is none.
+    void ride_racer(ParkScene* scene, const ui::InterfaceAssets* assets, RacerEye eye);
 
     /// Rides along on ride `ride`: a flat ride from its first rider seat; a tracked ride
     /// from the first front seat camera of a train under way, else of the first train, the rear or nose

@@ -1381,7 +1381,7 @@ int main(int argc, char** argv)
                             // or typed into a box.
                             using P = rct3::ui::PlayCommand;
                             const auto held = [&](P a, std::optional<P> b = std::nullopt) {
-                                const auto on = [&](P c) { return !binding && key_map.play_key(c) && window->held(*key_map.play_key(c)); };
+                                const auto on = [&](P c) { return !binding && key_map.play_key(c) && (window->held(*key_map.play_key(c)) || (script && script->holding(*key_map.play_key(c)))); };
                                 return on(a) || (b && on(*b));
                             };
                             input.left_key = held(P::MoveLeft, P::MoveLeft2);
@@ -1394,6 +1394,7 @@ int main(int argc, char** argv)
                             input.turn_right_key = held(P::RotateRight);
                             input.tilt_up_key = held(P::RotateUp);
                             input.tilt_down_key = held(P::RotateDown);
+                            input.righting_key = window->held(rct3::ui::Key::Space) || (script && script->holding({ .key = rct3::ui::Key::Space }));
                             input.commands = play_commands;
                         }
                         const rct3::ui::KeyboardState no_keys;

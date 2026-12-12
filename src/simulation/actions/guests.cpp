@@ -62,7 +62,7 @@ namespace rct3::simulation::actions
             world->park.cheats_used = true;
         if (action.cheat == Money)
             park::book(&world->park, &world->model.finance, &world->ledger_month, units::Money { -kCheatMoney.value }, park::LedgerLine::Other, park::Charge::Always);
-        if (action.cheat == Money || action.cheat == GuestCamera)
+        if (action.cheat == Money || action.cheat == GuestCamera || action.cheat == Racer)
             return;
         (void)set_off(&world->sim, action.cheat);
         // Those with nothing to see at once say they are on, and those not here yet say so.

@@ -15,6 +15,8 @@
 //   keys.press(combo)   presses the keys written as "Ctrl+V", "Shift+Left" or "Enter" for a frame, as the window
 //                       reports them, so the user's key bindings apply
 //   keys.type(text)     types `text` for a frame
+//   keys.hold(combo, on) holds the keys written as keys.press takes them down, or lets them go, for the keys that
+//                       act while held (the camera's moves, driving the racer)
 //   clipboard.get(), clipboard.set(text)  the system clipboard's text
 //   ui.find(path)       the middle of the widget at `path` ("tools/Land"), with `on` for a switch and `text` for
 //                       an edit box or a label, or undefined when it is not shown; the park's widgets while a park is open, else the front end's
@@ -117,10 +119,12 @@
 #include "core/types.hpp"
 #include "render/device.hpp"
 #include "scripting/script_engine.hpp"
+#include "ui/key_combo.hpp"
 #include "ui/keyboard.hpp"
 #include "ui/widget.hpp"
 #include "video/recording.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -189,6 +193,11 @@ namespace rct3::scene
         {
             return std::exchange(keys_, { });
         }
+        /// Whether the script holds `combo` down.
+        [[nodiscard]] bool holding(ui::KeyCombo combo) const
+        {
+            return std::ranges::contains(held_, combo);
+        }
         /// The park seconds the script asked to run on without drawing since the last call.
         [[nodiscard]] f32 take_advance()
         {
@@ -256,6 +265,7 @@ namespace rct3::scene
         f32 wheel_ = 0;
         bool control_ = false;
         std::vector<ui::KeyPress> keys_;
+        std::vector<ui::KeyCombo> held_;     ///< By keys.hold
         platform::Window* window_ = nullptr; ///< Whose clipboard clipboard.get() and clipboard.set() use
         std::optional<std::filesystem::path> screenshot_;
         std::optional<std::filesystem::path> report_;

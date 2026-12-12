@@ -9,6 +9,7 @@
 #include "park/ride/placement.hpp"
 #include "park/water/fill.hpp"
 #include "park/waterfall_mesh.hpp"
+#include "physics/body.hpp"
 #include "platform/window.hpp"
 #include "random/generator.hpp"
 #include "scene/enclosure_tools.hpp"
@@ -229,6 +230,15 @@ namespace rct3::scene
             // A letter with Control types nothing and comes as a shortcut, as from the window.
             const ui::Key key = combo->key == ui::Key::Letter && combo->control ? ui::Key::Shortcut : combo->key;
             keys_.push_back({ key, combo->shift, combo->control, combo->character, { }, combo->alt });
+            return Json(nullptr);
+        });
+        engine_.define("keys.hold", [this](const Json& a) {
+            const auto combo = a.size() == 2 && a[0].is_string() && a[1].is_boolean() ? ui::parse_play_key_combo(a[0].get<std::string>()) : std::nullopt;
+            if (!combo)
+                throw std::invalid_argument("keys.hold takes keys such as \"Up\" and whether they are held");
+            std::erase(held_, *combo);
+            if (a[1].get<bool>())
+                held_.push_back(*combo);
             return Json(nullptr);
         });
         engine_.define("keys.type", [this](const Json& a) {
@@ -1095,6 +1105,13 @@ namespace rct3::scene
             {
                 constexpr std::array<std::string_view, 4> kViews { "follow", "static", "head", "dartcam" };
                 out = { { "ride", -1 }, { "car", -1 }, { "animal", entt::to_integral(*park.riding_animal) }, { "kind", kViews[std::to_underlying(park.animal_eye)] } };
+            }
+            else if (park.riding_racer && park.racer)
+            {
+                constexpr std::array<std::string_view, park::kRacerEyes> kViews { "chase", "high", "far", "driver" };
+                const physics::Frame hull = physics::frame_of(&park.racer->parts[0]);
+                out = { { "ride", -1 }, { "car", -1 }, { "kind", kViews[std::to_underlying(park.racer_eye)] } };
+                out["racer"] = { { "at", { hull.at.x, hull.at.y, hull.at.z } }, { "upright", (hull.turn * glm::vec3(0, 1, 0)).y }, { "speed", glm::length(physics::velocity_of(&park.racer->parts[0])) } };
             }
             else if (park.riding_person)
                 out = { { "ride", -1 }, { "car", *park.riding_person }, { "kind", park.person_behind ? "behind" : "guest" } };

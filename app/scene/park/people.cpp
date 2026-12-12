@@ -3,7 +3,11 @@
 
 #include "core/types.hpp"
 #include "logging/log.hpp"
+#include "math/portable.hpp"
+#include "park/camera.hpp"
+#include "park/object/pick.hpp"
 #include "park/person/motions.hpp"
+#include "physics/racer.hpp"
 #include "scene/park/holding.hpp"
 #include "scene/park/patrol.hpp"
 #include "scene/park/ride_camera.hpp"
@@ -59,6 +63,25 @@ namespace rct3::scene::park
         // The view going with the guest is the player's own; the park sets the cheat off.
         if (found->cheat == simulation::NameCheat::GuestCamera)
             ride_person(scene, assets, shown, false);
+        // A racer drops onto the ground in the middle of the view, a little over it, facing the way the view looks,
+        // in place of the last one; the view rides along with it.
+        else if (found->cheat == simulation::NameCheat::Racer && scene->racer_looks)
+        {
+            constexpr f32 kDropHeight = 0.5f; ///< Chosen by eye: of its lowest point over the ground
+            const glm::vec3 eye = rct3::park::eye(&scene->camera, scene->seat);
+            const glm::vec3 forward = rct3::park::eye_forward(&scene->camera, scene->seat);
+            glm::vec3 at = scene->camera.target;
+            if (const auto hit = rct3::park::object::ground_hit({ eye, forward }, &scene->grid))
+                at = eye + forward * *hit;
+            const RacerLooks& looks = *scene->racer_looks;
+            at.y = scene->grid.height_at(at.x, at.z).value_or(at.y) + kDropHeight - std::min(looks.shape.low.y, looks.shape.wheels[0].y - looks.shape.wheel_radius.value);
+            const f32 heading = math::atan2(forward.x, forward.z);
+            scene->racer = physics::racer(&looks.shape, at, glm::angleAxis(heading, glm::vec3(0, 1, 0)));
+            scene->racer_heading = { heading };
+            ride_racer(scene, assets, RacerEye::Chase);
+        }
+        else if (found->cheat == simulation::NameCheat::Racer)
+            logging::logger("park").warning("no racer: its models are missing from the game's folder");
         else if (found->cheat == simulation::NameCheat::NotYet)
             logging::logger("park").info("name cheat {} is not in rct3++ yet", found->key);
         simulation::actions::ask(&scene->actions, &scene->sim, simulation::actions::UseNameCheat { .cheat = found->cheat });
