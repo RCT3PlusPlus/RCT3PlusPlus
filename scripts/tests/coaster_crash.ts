@@ -2,7 +2,9 @@
 //
 // Lays a saved design the install offers for a corkscrew coaster on the game's blank landscape, takes a
 // piece out mid-track so the circuit no longer joins up, gives its entrance a path and tests it. Its train runs
-// off the end of the track and crashes: the cars fly on and blow up, and the ride is closed.
+// off the end of the track and crashes: the cars fly on, tumble and roll over the ground, and blow up, and the ride
+// is closed.
+// Screenshots: the cars in flight, tumbling up close, burning, and the ground cleared.
 //
 //   ./nob script scripts/tests/coaster_crash.ts -- --no-audio
 
@@ -93,12 +95,21 @@ const first = flying[0];
 camera.look(first, { col: first.col + 6, row: first.row + 14, up: (first.up ?? 0) + 8 });
 await frames(10);
 await screenshot("flying");
+// Up close a moment later, as they come down and tumble on.
+await frames(45);
+const tumbling = must(
+    (rides.list()[ride].wrecks ?? []).find((w) => w.state === "flying"),
+    "a wreck still tumbling",
+);
+camera.look(tumbling, { col: tumbling.col + 2, row: tumbling.row + 5, up: (tumbling.up ?? 0) + 3 });
+await frames(3);
+await screenshot("tumbling");
 await until(() => (rides.list()[ride].wrecks ?? []).some((w) => w.state === "burning"), 1200, "a wreck blown up");
 const burning = must(
     (rides.list()[ride].wrecks ?? []).find((w) => w.state === "burning"),
     "a burning wreck",
 );
-camera.look(burning, { col: burning.col + 6, row: burning.row + 14, up: (burning.up ?? 0) + 8 });
+camera.look(burning, { col: burning.col + 3, row: burning.row + 7, up: (burning.up ?? 0) + 6 });
 await frames(20);
 await screenshot("burning");
 expect(rides.list()[ride].open === false, "the crashed ride closed");

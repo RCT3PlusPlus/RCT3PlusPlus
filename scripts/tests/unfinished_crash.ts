@@ -2,8 +2,9 @@
 //
 // Crashes unfinished coasters on the game's blank landscape. A saved corkscrew design with a piece taken out, its
 // entrance given a path, opened with guests about: they board, the train runs off the gap, and its riders are thrown
-// out, fly and land knocked over. Then a track begun by hand, a station and a few straights, with no train of its
-// own, tested and left: the park gives it a train, which runs off the end and crashes.
+// out, fly, tumble and land knocked over. Then a track begun by hand, a station and a few straights, with no train
+// of its own, tested and left: the park gives it a train, which runs off the end and crashes.
+// Screenshots: the riders in the air, where they landed and one lying up close, and the second crash.
 //
 //   ./nob script scripts/tests/unfinished_crash.ts -- --no-audio
 
@@ -137,6 +138,10 @@ expect(lying.length > 0, "riders lying where they landed");
 log("landed at heights", lying.map((p) => p.up.toFixed(1)).join(" "));
 await frames(30);
 await screenshot("landed");
+const close = lying[0];
+camera.look(close, { col: close.col + 1, row: close.row + 2.5, up: close.up + 5 });
+await frames(3);
+await screenshot("lying");
 expect(rides.list()[ride].open === false, "the crashed ride closed");
 
 // Begun by hand well away from the design: the custom track's first piece, its station, and straights on from it.
